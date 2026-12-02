@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Dekat</string>
+    <string name="tagline">Selalu dekat, tetap tenang, privasi tetap terjaga.</string>
+    <string name="sign_in_with_google">Masuk dengan Google</string>
+    <string name="sign_out">Keluar</string>
+    <string name="nav_map">Peta</string>
+    <string name="nav_history">Histori</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_privacy">Privasi</string>
+    <string name="pairing_title">Hubungkan Ruang Pasangan</string>
+    <string name="pairing_subtitle">Buat ruang pribadi baru atau masukkan kode 6 karakter dari pasanganmu.</string>
+    <string name="create_couple_room">Buat Ruang Pasangan</string>
+    <string name="join_couple_room">Gabung dengan Kode</string>
+    <string name="invite_code_hint">Contoh: DK789A</string>
+    <string name="copy_code">Salin Kode</string>
+    <string name="code_copied">Kode undangan disalin</string>
+    <string name="location_permission_title">Aktifkan Akses Lokasi</string>
+    <string name="location_permission_desc">Izinkan akses lokasi agar posisi real-time, jarak aman, dan histori harian bekerja hemat baterai.</string>
+    <string name="allow_location">Izinkan Lokasi</string>
+    <string name="privacy_mode_precise">Lokasi Akurat</string>
+    <string name="privacy_mode_approximate">Area Perkiraan</string>
+    <string name="privacy_mode_hidden">Sembunyikan Total</string>
+    <string name="safe_distance_title">Notifikasi Jarak Aman</string>
+    <string name="safe_zones_title">Zona Tempat Aman</string>
+    <string name="add_safe_zone">Tambah Tempat Aman</string>
+    <string name="battery_efficiency_title">Efisiensi Baterai</string>
+    <string name="chat_placeholder">Tulis pesan hangat…</string>
+    <string name="send_location_pin">Kirim Lokasi</string>
+    <string name="widget_label">Dekat — Jarak Pasangan</string>
+</resources>

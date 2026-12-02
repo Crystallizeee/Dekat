@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user settings, privacy schedule, and couple linkage.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name shown to partner." },
+        "email": { "type": "string", "description": "Private Google account email (owner-only)." },
+        "coupleId": { "type": "string", "description": "Linked couple room document ID." },
+        "privacyMode": { "type": "string", "enum": ["PRECISE", "APPROXIMATE", "HIDDEN"], "description": "Manual location sharing privacy level." },
+        "privacyRadiusMeters": { "type": "number", "description": "Approximate fuzzing radius in meters." },
+        "privacyUntilMillis": { "type": "number", "description": "Optional epoch millis when manual privacy auto-resumes (0 = manual)." },
+        "privacyScheduleEnabled": { "type": "boolean", "description": "Whether automatic daily privacy schedule is enabled." },
+        "privacyScheduleMode": { "type": "string", "enum": ["APPROXIMATE", "HIDDEN"], "description": "Privacy mode applied during scheduled window." },
+        "privacyScheduleStartHour": { "type": "number", "description": "Schedule start hour (0-23)." },
+        "privacyScheduleEndHour": { "type": "number", "description": "Schedule end hour (0-23)." },
+        "powerMode": { "type": "string", "enum": ["POWER_SAVER", "BALANCED", "HIGH_ACCURACY"], "description": "Battery efficiency mode for location tracking." },
+        "autoPowerSaverEnabled": { "type": "boolean", "description": "Automatically throttle GPS when battery <= 15%." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "privacyMode", "privacyRadiusMeters", "privacyUntilMillis", "powerMode", "autoPowerSaverEnabled", "createdAt", "updatedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "6-character invite code mapping to a couple room for secure pairing.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "claimed": { "type": "boolean" },
+        "claimedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "creatorUid", "claimed", "createdAt"]
+    },
+    "CoupleRoom": {
+      "title": "CoupleRoom",
+      "description": "Shared couple workspace holding membership and safe distance settings.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "partnerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "inviteCode": { "type": "string" },
+        "maxSafeDistanceMeters": { "type": "number" },
+        "safeDistanceAlertEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "memberUids", "inviteCode", "maxSafeDistanceMeters", "safeDistanceAlertEnabled", "createdAt", "updatedAt"]
+    },
+    "MemberPresence": {
+      "title": "MemberPresence",
+      "description": "Non-PII live location, privacy state, battery/charging telemetry, and SOS flag shared between partners.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coupleId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "privacyMode": { "type": "string", "enum": ["PRECISE", "APPROXIMATE", "HIDDEN"] },
+        "privacyRadiusMeters": { "type": "number" },
+        "privacyUntilMillis": { "type": "number" },
+        "powerMode": { "type": "string", "enum": ["POWER_SAVER", "BALANCED", "HIGH_ACCURACY"] },
+        "batteryPercent": { "type": "number" },
+        "charging": { "type": "boolean" },
+        "sosActive": { "type": "boolean" },
+        "sosTriggeredAtMillis": { "type": "number" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "locationLabel": { "type": "string" },
+        "statusText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "coupleId", "displayName", "privacyMode", "privacyRadiusMeters", "privacyUntilMillis", "powerMode", "batteryPercent", "createdAt", "updatedAt"]
+    },
+    "LocationHistoryPoint": {
+      "title": "LocationHistoryPoint",
+      "description": "Daily location breadcrumb stored for route history and weekly insights.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "dateKey": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "placeLabel": { "type": "string" },
+        "privacyApplied": { "type": "string", "enum": ["PRECISE", "APPROXIMATE"] },
+        "batteryPercent": { "type": "number" },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "coupleId", "memberUids", "dateKey", "lat", "lng", "accuracyMeters", "privacyApplied", "batteryPercent", "recordedAt"]
+    },
+    "SafeZone": {
+      "title": "SafeZone",
+      "description": "Named geofence safe place shared by the couple.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "iconType": { "type": "string", "enum": ["HOME", "WORK", "SCHOOL", "CAFE", "HEART"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "notifyOnEnter": { "type": "boolean" },
+        "notifyOnExit": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "memberUids", "name", "iconType", "lat", "lng", "radiusMeters", "notifyOnEnter", "notifyOnExit", "createdAt", "updatedAt"]
+    },
+    "SharedMoment": {
+      "title": "SharedMoment",
+      "description": "Special date or memory pin shared on the couple map and weekly recap.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "note": { "type": "string" },
+        "category": { "type": "string", "enum": ["DATE", "ANNIVERSARY", "TRAVEL", "FOOD", "MEMORY"] },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "placeLabel": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "memberUids", "title", "category", "lat", "lng", "dateKey", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time couple message supporting text, quick status, location pins, SOS alerts, compressed photo, voice note, and reactions.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "messageType": { "type": "string", "enum": ["TEXT", "QUICK_STATUS", "LOCATION_PIN", "SOS_ALERT", "PHOTO", "VOICE_NOTE"] },
+        "text": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "locationLabel": { "type": "string" },
+        "mediaBase64": { "type": "string" },
+        "audioDurationSec": { "type": "number" },
+        "reaction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "senderId", "senderName", "memberUids", "messageType", "text", "createdAt"]
+    },
+    "VideoCallSession": {
+      "title": "VideoCallSession",
+      "description": "WebRTC peer-to-peer video/voice call signaling session between partners.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "callerId": { "type": "string" },
+        "callerName": { "type": "string" },
+        "calleeId": { "type": "string" },
+        "callType": { "type": "string", "enum": ["VIDEO", "VOICE"] },
+        "status": { "type": "string", "enum": ["RINGING", "CONNECTED", "ENDED", "DECLINED", "MISSED"] },
+        "offerSdp": { "type": "string" },
+        "answerSdp": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "memberUids", "callerId", "callerName", "callType", "status", "createdAt", "updatedAt"]
+    },
+    "CallIceCandidate": {
+      "title": "CallIceCandidate",
+      "description": "WebRTC ICE candidate exchanged between partners during call setup.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "callId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "number" },
+        "candidate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "callId", "senderId", "memberUids", "sdpMid", "sdpMLineIndex", "candidate", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile, privacy schedule, and power settings."
+    },
+    "/inviteCodes/{code}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "6-character invite code lookup for couple pairing."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/CoupleRoom" },
+      "description": "Shared couple workspace and safe distance settings."
+    },
+    "/couples/{coupleId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/MemberPresence" },
+      "description": "Non-PII live location, battery/charging, SOS state, and privacy presence."
+    },
+    "/couples/{coupleId}/locations/{pointId}": {
+      "schema": { "$ref": "#/entities/LocationHistoryPoint" },
+      "description": "Daily location history breadcrumbs."
+    },
+    "/couples/{coupleId}/safeZones/{zoneId}": {
+      "schema": { "$ref": "#/entities/SafeZone" },
+      "description": "Couple safe zone geofences."
+    },
+    "/couples/{coupleId}/moments/{momentId}": {
+      "schema": { "$ref": "#/entities/SharedMoment" },
+      "description": "Couple special moments and memory map pins."
+    },
+    "/couples/{coupleId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Couple real-time chat messages with reactions, photo, voice note, and SOS."
+    },
+    "/couples/{coupleId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/VideoCallSession" },
+      "description": "WebRTC peer-to-peer video/voice call signaling sessions."
+    },
+    "/couples/{coupleId}/calls/{callId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/CallIceCandidate" },
+      "description": "WebRTC ICE candidates for peer-to-peer connection negotiation."
+    }
+  }
+}

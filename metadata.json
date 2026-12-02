@@ -1,0 +1,6 @@
+{
+  "name": "Dekat",
+  "description": "Aplikasi pelacak lokasi pasangan real-time dengan notifikasi jarak aman, histori harian, mode privat fleksibel, dan chat pasangan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
