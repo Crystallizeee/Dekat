@@ -249,14 +249,14 @@ class DekatRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            batch.update(
-                userRef,
+            batch.commit().await()
+
+            userRef.update(
                 mapOf(
                     "coupleId" to coupleId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )
-            batch.commit().await()
+            ).await()
 
             Result.success(
                 CoupleRoom(
@@ -350,14 +350,14 @@ class DekatRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            batch.update(
-                userRef,
+            batch.commit().await()
+
+            userRef.update(
                 mapOf(
                     "coupleId" to coupleId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )
-            batch.commit().await()
+            ).await()
             Result.success(coupleId)
         } catch (e: CancellationException) {
             throw e
@@ -1202,6 +1202,302 @@ class DekatRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- COUPLE MINI-GAMES: SEBERAPA KENAL (QUIZ ROUNDS) ---
+
+    fun observeQuizRounds(
+        coupleId: String,
+        currentUserId: String
+    ): Flow<List<CoupleQuizRound>> = flow {
+        require(coupleId.isNotBlank() && currentUserId.isNotBlank())
+        val path = "couples/$coupleId/quizRounds"
+        emitAll(
+            db.collection("couples").document(coupleId)
+                .collection("quizRounds")
+                .whereArrayContains("memberUids", currentUserId)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CoupleQuizRound::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                }
+                .catch { error ->
+                    handleFlowError(error, OperationType.LIST, path, currentUserId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun createQuizRound(
+        coupleId: String,
+        memberUids: List<String>,
+        category: QuizCategory,
+        questionId: String,
+        questionText: String,
+        optionA: String,
+        optionB: String,
+        roundNumber: Long
+    ): Result<String> {
+        var path = "couples/$coupleId/quizRounds"
+        return try {
+            val uid = requireUserId()
+            val safeMembers = memberUids.ifEmpty { listOf(uid) }.distinct().take(2)
+            val partnerUid = safeMembers.firstOrNull { it != uid }
+            val docRef = db.collection("couples").document(coupleId)
+                .collection("quizRounds").document()
+            path = docRef.path
+            val payload = mutableMapOf<String, Any>(
+                "coupleId" to coupleId,
+                "memberUids" to safeMembers,
+                "createdBy" to uid,
+                "category" to category.name,
+                "questionId" to questionId.take(40),
+                "questionText" to questionText.take(200),
+                "optionA" to optionA.take(100),
+                "optionB" to optionB.take(100),
+                "player1Uid" to uid,
+                "roundNumber" to roundNumber.coerceIn(1L, 10000L),
+                "status" to QuizRoundStatus.PLAYING.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!partnerUid.isNullOrBlank()) {
+                payload["player2Uid"] = partnerUid
+            }
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitQuizAnswer(
+        coupleId: String,
+        round: CoupleQuizRound,
+        choice: String
+    ): Result<Unit> {
+        val path = "couples/$coupleId/quizRounds/${round.id}"
+        return try {
+            val uid = requireUserId()
+            val safeChoice = if (choice == "A") "A" else "B"
+            val isPlayer1 = uid == round.player1Uid
+            val otherAnswered = if (isPlayer1) {
+                !round.player2Answer.isNullOrBlank()
+            } else {
+                !round.player1Answer.isNullOrBlank()
+            }
+            val updates = mutableMapOf<String, Any>(
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (isPlayer1) {
+                updates["player1Answer"] = safeChoice
+            } else {
+                updates["player2Uid"] = uid
+                updates["player2Answer"] = safeChoice
+            }
+            if (otherAnswered) {
+                updates["status"] = QuizRoundStatus.REVEALED.name
+            }
+            db.collection("couples").document(coupleId)
+                .collection("quizRounds").document(round.id)
+                .update(updates)
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- COUPLE MINI-GAMES: TEBAK GAMBAR LIVE (DRAW ROUNDS) ---
+
+    fun observeDrawRounds(
+        coupleId: String,
+        currentUserId: String
+    ): Flow<List<DrawGuessRound>> = flow {
+        require(coupleId.isNotBlank() && currentUserId.isNotBlank())
+        val path = "couples/$coupleId/drawRounds"
+        emitAll(
+            db.collection("couples").document(coupleId)
+                .collection("drawRounds")
+                .whereArrayContains("memberUids", currentUserId)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        DrawGuessRound::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                }
+                .catch { error ->
+                    handleFlowError(error, OperationType.LIST, path, currentUserId)
+                    throw error
+                }
+        )
+    }
+
+    suspend fun createDrawRound(
+        coupleId: String,
+        memberUids: List<String>,
+        drawerName: String,
+        secretWord: String,
+        hintCategory: String,
+        durationMillis: Long = 60_000L
+    ): Result<String> {
+        var path = "couples/$coupleId/drawRounds"
+        return try {
+            val uid = requireUserId()
+            val safeMembers = memberUids.ifEmpty { listOf(uid) }.distinct().take(2)
+            val guesserUid = safeMembers.firstOrNull { it != uid }
+            val docRef = db.collection("couples").document(coupleId)
+                .collection("drawRounds").document()
+            path = docRef.path
+            val payload = mutableMapOf<String, Any>(
+                "coupleId" to coupleId,
+                "memberUids" to safeMembers,
+                "drawerUid" to uid,
+                "drawerName" to drawerName.trim().ifBlank { "Pasangan" }.take(60),
+                "secretWord" to secretWord.trim().take(60),
+                "hintCategory" to hintCategory.trim().take(40),
+                "strokesJson" to "",
+                "guessCount" to 0L,
+                "status" to DrawGuessStatus.DRAWING.name,
+                "roundEndsAtMillis" to (System.currentTimeMillis() + durationMillis),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!guesserUid.isNullOrBlank()) {
+                payload["guesserUid"] = guesserUid
+            }
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDrawStrokes(
+        coupleId: String,
+        roundId: String,
+        strokesJson: String
+    ): Result<Unit> {
+        val path = "couples/$coupleId/drawRounds/$roundId"
+        return try {
+            requireUserId()
+            db.collection("couples").document(coupleId)
+                .collection("drawRounds").document(roundId)
+                .update(
+                    mapOf(
+                        "strokesJson" to strokesJson.take(120000),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun swapDrawWord(
+        coupleId: String,
+        roundId: String,
+        newSecretWord: String,
+        newHintCategory: String,
+        durationMillis: Long = 60_000L
+    ): Result<Unit> {
+        val path = "couples/$coupleId/drawRounds/$roundId"
+        return try {
+            requireUserId()
+            db.collection("couples").document(coupleId)
+                .collection("drawRounds").document(roundId)
+                .update(
+                    mapOf(
+                        "secretWord" to newSecretWord.trim().take(60),
+                        "hintCategory" to newHintCategory.trim().take(40),
+                        "strokesJson" to "",
+                        "roundEndsAtMillis" to (System.currentTimeMillis() + durationMillis),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitDrawGuess(
+        coupleId: String,
+        round: DrawGuessRound,
+        guessText: String,
+        isCorrect: Boolean
+    ): Result<Unit> {
+        val path = "couples/$coupleId/drawRounds/${round.id}"
+        return try {
+            val uid = requireUserId()
+            val cleaned = guessText.trim().take(80)
+            require(cleaned.isNotEmpty()) { "Tebakan tidak boleh kosong." }
+            val nextCount = (round.guessCount + 1L).coerceAtMost(200L)
+            val updates = mutableMapOf<String, Any>(
+                "guesserUid" to uid,
+                "lastGuess" to cleaned,
+                "lastGuessBy" to uid,
+                "guessCount" to nextCount,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (isCorrect) {
+                updates["winnerUid"] = uid
+                updates["status"] = DrawGuessStatus.GUESSED.name
+            }
+            db.collection("couples").document(coupleId)
+                .collection("drawRounds").document(round.id)
+                .update(updates)
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun finishDrawRoundTimeout(
+        coupleId: String,
+        roundId: String
+    ): Result<Unit> {
+        val path = "couples/$coupleId/drawRounds/$roundId"
+        return try {
+            requireUserId()
+            db.collection("couples").document(coupleId)
+                .collection("drawRounds").document(roundId)
+                .update(
+                    mapOf(
+                        "status" to DrawGuessStatus.TIMEOUT.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

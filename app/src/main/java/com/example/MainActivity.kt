@@ -24,10 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -67,6 +69,8 @@ import com.example.auth.signOutFromGoogle
 import com.example.data.CallType
 import com.example.data.DekatRepository
 import com.example.data.PrivacyMode
+import com.example.dev.DekatDevPreviewShell
+import com.example.hub.CoupleHubRepository
 import com.example.location.BatteryAwareLocationTracker
 import com.example.location.ReverseGeocoderHelper
 import com.example.location.SafeDistanceAlertManager
@@ -76,6 +80,7 @@ import com.example.ui.screens.AddSafeZoneDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatTabScreen
 import com.example.ui.screens.CouplePairingScreen
+import com.example.ui.screens.GamesTabScreen
 import com.example.ui.screens.HistoryTabScreen
 import com.example.ui.screens.IncomingCallBanner
 import com.example.ui.screens.MapTabScreen
@@ -136,8 +141,18 @@ private fun DekatAppRoot(
     onCallActiveChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    // Dev bypass aktif default sesuai permintaan develop; nol akses Firestore sampai Login Google
+    var devBypassEnabled by remember { mutableStateOf(true) }
+
     if (FirebaseApp.getApps(context).isEmpty()) {
-        AuthScreen(onAuthSuccess = {})
+        if (devBypassEnabled) {
+            DekatDevPreviewShell(onSwitchToRealLogin = { devBypassEnabled = false })
+        } else {
+            AuthScreen(
+                onAuthSuccess = {},
+                onEnterDevMode = { devBypassEnabled = true }
+            )
+        }
         return
     }
     val auth = Firebase.auth
@@ -146,7 +161,14 @@ private fun DekatAppRoot(
 
     if (user == null) {
         onCallActiveChanged(false)
-        AuthScreen(onAuthSuccess = {})
+        if (devBypassEnabled) {
+            DekatDevPreviewShell(onSwitchToRealLogin = { devBypassEnabled = false })
+        } else {
+            AuthScreen(
+                onAuthSuccess = { devBypassEnabled = false },
+                onEnterDevMode = { devBypassEnabled = true }
+            )
+        }
     } else {
         key(user.uid) {
             DekatAuthenticatedShell(
@@ -179,12 +201,14 @@ private fun DekatAuthenticatedShell(
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
                 val repo = DekatRepository(db)
+                val hubRepo = CoupleHubRepository(db)
                 val tracker = BatteryAwareLocationTracker(app)
                 val geocoder = ReverseGeocoderHelper(app)
                 val alertManager = SafeDistanceAlertManager(app)
                 DekatViewModel(
                     appContext = app,
                     repository = repo,
+                    hubRepository = hubRepo,
                     locationTracker = tracker,
                     geocoderHelper = geocoder,
                     alertManager = alertManager,
@@ -198,6 +222,8 @@ private fun DekatAuthenticatedShell(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val callState by viewModel.callState.collectAsStateWithLifecycle()
+    val gameState by viewModel.gameState.collectAsStateWithLifecycle()
+    val hubState by viewModel.hubState.collectAsStateWithLifecycle()
     val callAutoEndRemainingSec by viewModel.callAutoEndRemainingSec.collectAsStateWithLifecycle()
     var isCallMinimized by remember(callState.isInCall) { mutableStateOf(false) }
 
@@ -318,6 +344,7 @@ private fun DekatAuthenticatedShell(
         NavTabSpec(MainTab.MAP, stringResource(R.string.nav_map), Icons.Rounded.Map, Icons.Outlined.Map, "nav_tab_map"),
         NavTabSpec(MainTab.HISTORY, stringResource(R.string.nav_history), Icons.Rounded.Timeline, Icons.Outlined.Timeline, "nav_tab_history"),
         NavTabSpec(MainTab.CHAT, stringResource(R.string.nav_chat), Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline, "nav_tab_chat"),
+        NavTabSpec(MainTab.GAMES, stringResource(R.string.nav_games), Icons.Rounded.SportsEsports, Icons.Outlined.SportsEsports, "nav_tab_games"),
         NavTabSpec(MainTab.PRIVACY, stringResource(R.string.nav_privacy), Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_tab_privacy")
     )
 
@@ -465,6 +492,41 @@ private fun DekatAuthenticatedShell(
                                     viewModel.startCall(CallType.VIDEO)
                                 }
                             }
+                        )
+
+                        MainTab.GAMES -> GamesTabScreen(
+                            dashboardState = state,
+                            gameState = gameState,
+                            hubState = hubState,
+                            currentUserId = user.uid,
+                            onSelectHubSection = viewModel::selectHubSection,
+                            onAdoptPet = viewModel::adoptCouplePet,
+                            onInteractPet = viewModel::interactWithCouplePet,
+                            onBuyOrEquipPetBed = viewModel::buyOrEquipPetBed,
+                            onCompletePetWalk = viewModel::completePetWalk,
+                            onCompletePetBath = viewModel::completePetBath,
+                            onAddPolaroid = viewModel::addPolaroidMemory,
+                            onDeletePolaroid = viewModel::deletePolaroidMemory,
+                            onSelectWheelCategory = viewModel::selectWheelCategory,
+                            onAddWheelOption = viewModel::addWheelOption,
+                            onRemoveWheelOption = viewModel::removeWheelOption,
+                            onWheelSpinCompleted = viewModel::recordWheelSpin,
+                            onSubmitDailyAnswer = viewModel::submitTodayDailyAnswer,
+                            onAddSpecialDate = viewModel::addSpecialDate,
+                            onDeleteSpecialDate = viewModel::deleteSpecialDate,
+                            onSelectBucketFilter = viewModel::selectBucketFilter,
+                            onAddBucketItem = viewModel::addBucketItem,
+                            onToggleBucketItem = viewModel::toggleBucketItem,
+                            onDeleteBucketItem = viewModel::deleteBucketItem,
+                            onSelectQuizCategory = viewModel::selectQuizCategory,
+                            onStartNewQuizRound = viewModel::startNewQuizRound,
+                            onSubmitQuizChoice = viewModel::submitQuizChoice,
+                            onStartNewDrawRound = viewModel::startNewDrawRound,
+                            onSwapDrawWord = viewModel::swapCurrentDrawWord,
+                            onUpdateDrawStrokes = viewModel::updateDrawStrokes,
+                            onUndoDrawStroke = viewModel::undoDrawStroke,
+                            onClearDrawCanvas = viewModel::clearDrawCanvas,
+                            onSubmitDrawGuess = viewModel::submitDrawGuess
                         )
 
                         MainTab.PRIVACY -> PrivacyAndSafetyTabScreen(

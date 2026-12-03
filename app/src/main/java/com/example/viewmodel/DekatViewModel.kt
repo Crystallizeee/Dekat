@@ -17,10 +17,24 @@ import com.example.data.MemberPresence
 import com.example.data.MomentCategory
 import com.example.data.PowerMode
 import com.example.data.PrivacyMode
+import com.example.data.QuizCategory
 import com.example.data.SafeZone
 import com.example.data.SafeZoneIcon
 import com.example.data.SharedMoment
 import com.example.data.UserProfile
+import com.example.game.CoupleGameController
+import com.example.game.CoupleGameMode
+import com.example.game.CoupleGamesUiState
+import com.example.game.DrawStroke
+import com.example.hub.BucketCategory
+import com.example.hub.BucketListItem
+import com.example.hub.CoupleHubController
+import com.example.hub.CoupleHubRepository
+import com.example.hub.CoupleHubSection
+import com.example.hub.CoupleHubUiState
+import com.example.hub.PetSpecies
+import com.example.hub.SpecialDateType
+import com.example.hub.WheelCategory
 import com.example.location.BatteryAwareLocationTracker
 import com.example.location.DeviceTelemetryFix
 import com.example.location.GeoMath
@@ -59,7 +73,7 @@ sealed interface UiState<out T> {
 }
 
 enum class MainTab {
-    MAP, HISTORY, CHAT, PRIVACY
+    MAP, HISTORY, CHAT, GAMES, PRIVACY
 }
 
 enum class HistoryOwnerFilter(val label: String) {
@@ -181,6 +195,7 @@ data class DekatDashboardUiState(
 class DekatViewModel(
     private val appContext: Context,
     private val repository: DekatRepository,
+    private val hubRepository: CoupleHubRepository,
     private val locationTracker: BatteryAwareLocationTracker,
     private val geocoderHelper: ReverseGeocoderHelper,
     private val alertManager: SafeDistanceAlertManager,
@@ -222,6 +237,25 @@ class DekatViewModel(
     )
     val callState: StateFlow<CallUiState> = callController.callState
 
+    private val gameController = CoupleGameController(
+        repository = repository,
+        currentUserId = currentUserId,
+        scope = viewModelScope,
+        onNotifyMessage = { msg -> _userMessage.value = msg },
+        onNotifyError = { err -> _errorMessage.value = err }
+    )
+    val gameState: StateFlow<CoupleGamesUiState> = gameController.gameState
+
+    private val hubController = CoupleHubController(
+        appContext = appContext,
+        repository = hubRepository,
+        currentUserId = currentUserId,
+        scope = viewModelScope,
+        onNotifyMessage = { msg -> _userMessage.value = msg },
+        onNotifyError = { err -> _errorMessage.value = err }
+    )
+    val hubState: StateFlow<CoupleHubUiState> = hubController.hubState
+
     private val _callAutoEndRemainingSec = MutableStateFlow<Long?>(null)
     val callAutoEndRemainingSec: StateFlow<Long?> = _callAutoEndRemainingSec
     private var callAutoEndJob: Job? = null
@@ -257,7 +291,11 @@ class DekatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
-    private val myPresenceFlow: StateFlow<MemberPresence?> = coupleIdFlow
+    private val verifiedCoupleIdFlow = coupleRoomFlow
+        .map { room -> room?.id.orEmpty() }
+        .distinctUntilChanged()
+
+    private val myPresenceFlow: StateFlow<MemberPresence?> = verifiedCoupleIdFlow
         .flatMapLatest { coupleId ->
             if (coupleId.isBlank()) flowOf(null)
             else repository.observeMemberPresence(coupleId, currentUserId, currentUserId)
@@ -289,7 +327,7 @@ class DekatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
 
-    private val safeZonesFlow: StateFlow<List<SafeZone>> = coupleIdFlow
+    private val safeZonesFlow: StateFlow<List<SafeZone>> = verifiedCoupleIdFlow
         .flatMapLatest { coupleId ->
             if (coupleId.isBlank()) flowOf(emptyList())
             else repository.observeSafeZones(coupleId, currentUserId)
@@ -301,7 +339,7 @@ class DekatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val momentsFlow: StateFlow<List<SharedMoment>> = coupleIdFlow
+    private val momentsFlow: StateFlow<List<SharedMoment>> = verifiedCoupleIdFlow
         .flatMapLatest { coupleId ->
             if (coupleId.isBlank()) flowOf(emptyList())
             else repository.observeSharedMoments(coupleId, currentUserId)
@@ -313,7 +351,7 @@ class DekatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val historyFlow: StateFlow<List<LocationHistoryPoint>> = coupleIdFlow
+    private val historyFlow: StateFlow<List<LocationHistoryPoint>> = verifiedCoupleIdFlow
         .flatMapLatest { coupleId ->
             if (coupleId.isBlank()) flowOf(emptyList())
             else repository.observeLocationHistory(coupleId, currentUserId)
@@ -325,7 +363,7 @@ class DekatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    private val messagesFlow: StateFlow<List<ChatMessage>> = coupleIdFlow
+    private val messagesFlow: StateFlow<List<ChatMessage>> = verifiedCoupleIdFlow
         .flatMapLatest { coupleId ->
             if (coupleId.isBlank()) flowOf(emptyList())
             else repository.observeMessages(coupleId, currentUserId)
@@ -445,8 +483,10 @@ class DekatViewModel(
 
     private fun observeCoupleIncomingCalls() {
         viewModelScope.launch {
-            coupleIdFlow.collect { coupleId ->
+            verifiedCoupleIdFlow.collect { coupleId ->
                 callController.observeIncomingCalls(coupleId)
+                gameController.observeCoupleGames(coupleId)
+                hubController.observeCoupleHub(coupleId)
             }
         }
     }
@@ -1280,6 +1320,170 @@ class DekatViewModel(
         callController.toggleSpeaker()
     }
 
+    // --- COUPLE MINI-GAMES ACTIONS ---
+
+    fun selectGameMode(mode: CoupleGameMode) {
+        gameController.selectGame(mode)
+    }
+
+    fun selectQuizCategory(category: QuizCategory?) {
+        gameController.selectQuizCategory(category)
+    }
+
+    fun startNewQuizRound() {
+        val room = coupleRoomFlow.value ?: return
+        gameController.startNewQuizRound(
+            coupleId = room.id,
+            memberUids = room.memberUids
+        )
+    }
+
+    fun submitQuizChoice(choice: String) {
+        val room = coupleRoomFlow.value ?: return
+        gameController.submitQuizChoice(room.id, choice)
+    }
+
+    fun startNewDrawRound() {
+        val room = coupleRoomFlow.value ?: return
+        val myName = myPresenceFlow.value?.displayName
+            ?: (profileState.value as? UiState.Success)?.data?.displayName
+            ?: initialDisplayName
+        gameController.startNewDrawRound(
+            coupleId = room.id,
+            memberUids = room.memberUids,
+            drawerName = myName
+        )
+    }
+
+    fun swapCurrentDrawWord() {
+        val room = coupleRoomFlow.value ?: return
+        gameController.swapCurrentDrawWord(room.id)
+    }
+
+    fun updateDrawStrokes(strokes: List<DrawStroke>, immediate: Boolean) {
+        val room = coupleRoomFlow.value ?: return
+        gameController.updateLocalStrokesAndSync(room.id, strokes, immediate)
+    }
+
+    fun undoDrawStroke() {
+        val room = coupleRoomFlow.value ?: return
+        gameController.undoLastStroke(room.id)
+    }
+
+    fun clearDrawCanvas() {
+        val room = coupleRoomFlow.value ?: return
+        gameController.clearCanvas(room.id)
+    }
+
+    fun submitDrawGuess(guess: String) {
+        val room = coupleRoomFlow.value ?: return
+        gameController.submitDrawGuess(room.id, guess)
+    }
+
+    // --- COUPLE HUB (PET, POLAROID, WHEEL, DAILY, SPECIAL DATES, BUCKET LIST) ---
+
+    private fun currentActorName(): String =
+        myPresenceFlow.value?.displayName
+            ?: (profileState.value as? UiState.Success)?.data?.displayName
+            ?: initialDisplayName
+
+    fun selectHubSection(section: CoupleHubSection) {
+        hubController.selectSection(section)
+    }
+
+    fun adoptCouplePet(name: String, species: PetSpecies) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.adoptPet(room.id, room.memberUids, currentActorName(), name, species)
+    }
+
+    fun interactWithCouplePet(action: String) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.interactWithPet(room.id, room.memberUids, currentActorName(), action)
+    }
+
+    fun buyOrEquipPetBed(bed: com.example.hub.PetBedType) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.buyOrEquipPetBed(room.id, room.memberUids, currentActorName(), bed)
+    }
+
+    fun completePetWalk(result: com.example.hub.PetWalkResult) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.completePetWalk(room.id, room.memberUids, currentActorName(), result)
+    }
+
+    fun completePetBath(result: com.example.hub.PetBathResult) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.completePetBath(room.id, room.memberUids, currentActorName(), result)
+    }
+
+    fun addPolaroidMemory(title: String, story: String, dateLabel: String, moodTag: String?, photoUri: Uri?) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.addPolaroidMemory(room.id, room.memberUids, title, story, dateLabel, moodTag, photoUri)
+    }
+
+    fun deletePolaroidMemory(polaroidId: String) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.deletePolaroid(room.id, polaroidId)
+    }
+
+    fun selectWheelCategory(category: WheelCategory) {
+        hubController.selectWheelCategory(category)
+    }
+
+    fun addWheelOption(option: String) {
+        hubController.addWheelOption(option)
+    }
+
+    fun removeWheelOption(index: Int) {
+        hubController.removeWheelOption(index)
+    }
+
+    fun recordWheelSpin(winner: String) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.recordWheelSpin(room.id, room.memberUids, currentActorName(), winner)
+    }
+
+    fun submitTodayDailyAnswer(answer: String) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.submitTodayDailyAnswer(room.id, room.memberUids, answer)
+    }
+
+    fun addSpecialDate(
+        title: String,
+        type: SpecialDateType,
+        dateKey: String,
+        recurringYearly: Boolean,
+        primaryAnniversary: Boolean,
+        note: String?
+    ) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.addSpecialDate(room.id, room.memberUids, title, type, dateKey, recurringYearly, primaryAnniversary, note)
+    }
+
+    fun deleteSpecialDate(eventId: String) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.deleteSpecialDate(room.id, eventId)
+    }
+
+    fun selectBucketFilter(category: BucketCategory?) {
+        hubController.selectBucketCategoryFilter(category)
+    }
+
+    fun addBucketItem(title: String, category: BucketCategory, note: String?) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.addBucketItem(room.id, room.memberUids, title, category, note)
+    }
+
+    fun toggleBucketItem(item: BucketListItem) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.toggleBucketItem(room.id, item)
+    }
+
+    fun deleteBucketItem(itemId: String) {
+        val room = coupleRoomFlow.value ?: return
+        hubController.deleteBucketItem(room.id, itemId)
+    }
+
     fun stopTrackingBeforeSignOut() {
         callAutoEndJob?.cancel()
         callAutoEndJob = null
@@ -1287,11 +1491,15 @@ class DekatViewModel(
         locationCollectionJob?.cancel()
         locationCollectionJob = null
         callController.shutdown()
+        gameController.shutdown()
+        hubController.shutdown()
     }
 
     override fun onCleared() {
         super.onCleared()
         callController.shutdown()
+        gameController.shutdown()
+        hubController.shutdown()
     }
 
     private fun unwrapFirestoreError(error: Throwable): FirebaseFirestoreException? =

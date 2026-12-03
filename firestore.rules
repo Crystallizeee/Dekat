@@ -315,6 +315,250 @@ service cloud.firestore {
              data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidQuizRound(data) {
+      return data.keys().hasAll([
+               'coupleId', 'memberUids', 'createdBy', 'category',
+               'questionId', 'questionText', 'optionA', 'optionB',
+               'player1Uid', 'roundNumber', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'memberUids', 'createdBy', 'category',
+               'questionId', 'questionText', 'optionA', 'optionB',
+               'player1Uid', 'player1Answer', 'player2Uid', 'player2Answer',
+               'roundNumber', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidMemberUids(data.memberUids) &&
+             isValidId(data.createdBy) &&
+             data.category is string && (
+               data.category == 'SANTAI' ||
+               data.category == 'ROMANTIS' ||
+               data.category == 'KENCAN' ||
+               data.category == 'SERU'
+             ) &&
+             data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 40 &&
+             data.questionText is string && data.questionText.size() >= 1 && data.questionText.size() <= 200 &&
+             data.optionA is string && data.optionA.size() >= 1 && data.optionA.size() <= 100 &&
+             data.optionB is string && data.optionB.size() >= 1 && data.optionB.size() <= 100 &&
+             isValidId(data.player1Uid) &&
+             (!('player1Answer' in data) || (data.player1Answer is string && (data.player1Answer == 'A' || data.player1Answer == 'B'))) &&
+             (!('player2Uid' in data) || isValidId(data.player2Uid)) &&
+             (!('player2Answer' in data) || (data.player2Answer is string && (data.player2Answer == 'A' || data.player2Answer == 'B'))) &&
+             data.roundNumber is number && data.roundNumber >= 1 && data.roundNumber <= 10000 &&
+             data.status is string && (data.status == 'PLAYING' || data.status == 'REVEALED') &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDrawRound(data) {
+      return data.keys().hasAll([
+               'coupleId', 'memberUids', 'drawerUid', 'drawerName',
+               'secretWord', 'hintCategory', 'strokesJson', 'guessCount',
+               'status', 'roundEndsAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'memberUids', 'drawerUid', 'drawerName',
+               'guesserUid', 'secretWord', 'hintCategory', 'strokesJson',
+               'lastGuess', 'lastGuessBy', 'guessCount', 'winnerUid',
+               'status', 'roundEndsAtMillis', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidMemberUids(data.memberUids) &&
+             isValidId(data.drawerUid) &&
+             data.drawerName is string && data.drawerName.size() >= 1 && data.drawerName.size() <= 60 &&
+             (!('guesserUid' in data) || isValidId(data.guesserUid)) &&
+             data.secretWord is string && data.secretWord.size() >= 1 && data.secretWord.size() <= 60 &&
+             data.hintCategory is string && data.hintCategory.size() >= 1 && data.hintCategory.size() <= 40 &&
+             data.strokesJson is string && data.strokesJson.size() <= 120000 &&
+             (!('lastGuess' in data) || (data.lastGuess is string && data.lastGuess.size() >= 1 && data.lastGuess.size() <= 80)) &&
+             (!('lastGuessBy' in data) || isValidId(data.lastGuessBy)) &&
+             data.guessCount is number && data.guessCount >= 0 && data.guessCount <= 200 &&
+             (!('winnerUid' in data) || isValidId(data.winnerUid)) &&
+             data.status is string && (
+               data.status == 'DRAWING' ||
+               data.status == 'GUESSED' ||
+               data.status == 'TIMEOUT'
+             ) &&
+             data.roundEndsAtMillis is number && data.roundEndsAtMillis >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPetBedId(bedId) {
+      return bedId is string && (
+        bedId == 'NONE' ||
+        bedId == 'KNIT_RUG' ||
+        bedId == 'DONUT_PLUSH' ||
+        bedId == 'CLOUD_PILLOW' ||
+        bedId == 'WOODEN_CRIB' ||
+        bedId == 'ROYAL_CANOPY'
+      );
+    }
+
+    function isValidCouplePet(data) {
+      return data.keys().hasAll([
+               'coupleId', 'memberUids', 'name', 'species',
+               'hunger', 'happiness', 'energy', 'xp', 'level',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'memberUids', 'name', 'species',
+               'hunger', 'happiness', 'energy', 'xp', 'level',
+               'coins', 'ownedBeds', 'equippedBedId',
+               'totalWalks', 'totalWalkMeters', 'lastWalkPlace',
+               'cleanliness', 'totalBaths',
+               'lastActionText', 'lastActionBy', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidMemberUids(data.memberUids) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             data.species is string && (data.species == 'CAT' || data.species == 'DOG' || data.species == 'BUNNY') &&
+             data.hunger is number && data.hunger >= 0 && data.hunger <= 100 &&
+             data.happiness is number && data.happiness >= 0 && data.happiness <= 100 &&
+             data.energy is number && data.energy >= 0 && data.energy <= 100 &&
+             data.xp is number && data.xp >= 0 && data.xp <= 100000 &&
+             data.level is number && data.level >= 1 && data.level <= 100 &&
+             (!('coins' in data) || (data.coins is number && data.coins >= 0 && data.coins <= 100000)) &&
+             (!('ownedBeds' in data) || (data.ownedBeds is list && data.ownedBeds.size() >= 1 && data.ownedBeds.size() <= 10)) &&
+             (!('equippedBedId' in data) || isValidPetBedId(data.equippedBedId)) &&
+             (!('totalWalks' in data) || (data.totalWalks is number && data.totalWalks >= 0 && data.totalWalks <= 100000)) &&
+             (!('totalWalkMeters' in data) || (data.totalWalkMeters is number && data.totalWalkMeters >= 0 && data.totalWalkMeters <= 10000000)) &&
+             (!('lastWalkPlace' in data) || (data.lastWalkPlace is string && data.lastWalkPlace.size() <= 60)) &&
+             (!('cleanliness' in data) || (data.cleanliness is number && data.cleanliness >= 0 && data.cleanliness <= 100)) &&
+             (!('totalBaths' in data) || (data.totalBaths is number && data.totalBaths >= 0 && data.totalBaths <= 100000)) &&
+             (!('lastActionText' in data) || (data.lastActionText is string && data.lastActionText.size() <= 120)) &&
+             (!('lastActionBy' in data) || isValidId(data.lastActionBy)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPolaroid(data) {
+      return data.keys().hasAll([
+               'coupleId', 'createdBy', 'memberUids', 'title',
+               'story', 'dateLabel', 'rotationDeg', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'createdBy', 'memberUids', 'title',
+               'story', 'dateLabel', 'photoBase64', 'moodTag', 'rotationDeg', 'createdAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidId(data.createdBy) &&
+             isValidMemberUids(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.story is string && data.story.size() <= 400 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 30 &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 220000)) &&
+             (!('moodTag' in data) || (data.moodTag is string && data.moodTag.size() <= 30)) &&
+             data.rotationDeg is number && data.rotationDeg >= -6 && data.rotationDeg <= 6 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidWheelSpin(data) {
+      return data.keys().hasAll([
+               'coupleId', 'spunBy', 'spunByName', 'memberUids',
+               'category', 'options', 'winnerOption', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'spunBy', 'spunByName', 'memberUids',
+               'category', 'options', 'winnerOption', 'createdAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidId(data.spunBy) &&
+             data.spunByName is string && data.spunByName.size() >= 1 && data.spunByName.size() <= 60 &&
+             isValidMemberUids(data.memberUids) &&
+             data.category is string && (
+               data.category == 'MAKAN' ||
+               data.category == 'KENCAN' ||
+               data.category == 'FILM' ||
+               data.category == 'CUSTOM'
+             ) &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 12 &&
+             data.winnerOption is string && data.winnerOption.size() >= 1 && data.winnerOption.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidDailyQuestion(data) {
+      return data.keys().hasAll([
+               'coupleId', 'memberUids', 'dateKey', 'questionId',
+               'questionText', 'player1Uid', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'memberUids', 'dateKey', 'questionId',
+               'questionText', 'player1Uid', 'player1Answer',
+               'player2Uid', 'player2Answer', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidMemberUids(data.memberUids) &&
+             isValidDateKey(data.dateKey) &&
+             data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 40 &&
+             data.questionText is string && data.questionText.size() >= 1 && data.questionText.size() <= 240 &&
+             isValidId(data.player1Uid) &&
+             (!('player1Answer' in data) || (data.player1Answer is string && data.player1Answer.size() >= 1 && data.player1Answer.size() <= 400)) &&
+             (!('player2Uid' in data) || isValidId(data.player2Uid)) &&
+             (!('player2Answer' in data) || (data.player2Answer is string && data.player2Answer.size() >= 1 && data.player2Answer.size() <= 400)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSpecialDate(data) {
+      return data.keys().hasAll([
+               'coupleId', 'createdBy', 'memberUids', 'title',
+               'eventType', 'dateKey', 'recurringYearly', 'primaryAnniversary',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'createdBy', 'memberUids', 'title',
+               'eventType', 'dateKey', 'recurringYearly', 'primaryAnniversary',
+               'note', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidId(data.createdBy) &&
+             isValidMemberUids(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.eventType is string && (
+               data.eventType == 'ANNIVERSARY' ||
+               data.eventType == 'BIRTHDAY' ||
+               data.eventType == 'MEETUP' ||
+               data.eventType == 'TRIP' ||
+               data.eventType == 'OTHER'
+             ) &&
+             isValidDateKey(data.dateKey) &&
+             data.recurringYearly is bool &&
+             data.primaryAnniversary is bool &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 160)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBucketItem(data) {
+      return data.keys().hasAll([
+               'coupleId', 'createdBy', 'memberUids', 'title',
+               'category', 'completed', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'coupleId', 'createdBy', 'memberUids', 'title',
+               'category', 'note', 'completed', 'completedBy',
+               'completedDateLabel', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.coupleId) &&
+             isValidId(data.createdBy) &&
+             isValidMemberUids(data.memberUids) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && (
+               data.category == 'KULINER' ||
+               data.category == 'KENCAN' ||
+               data.category == 'LIBURAN' ||
+               data.category == 'FILM' ||
+               data.category == 'LAINNYA'
+             ) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+             data.completed is bool &&
+             (!('completedBy' in data) || isValidId(data.completedBy)) &&
+             (!('completedDateLabel' in data) || (data.completedDateLabel is string && data.completedDateLabel.size() <= 30)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- COLLECTION RULES ---
 
     // 1. Private User Profile (Owner-Only PII Isolation)
@@ -379,7 +623,12 @@ service cloud.firestore {
 
     // 3. Couple Workspace & Shared Subcollections
     match /couples/{coupleId} {
-      allow get: if isSignedIn() && isValidId(coupleId) && request.auth.uid in existing().memberUids;
+      allow get: if isSignedIn() && isValidId(coupleId) && (
+        (resource != null && request.auth.uid in existing().memberUids) ||
+        (resource == null &&
+         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId)
+      );
       allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
 
       allow create: if isSignedIn() &&
@@ -651,6 +900,289 @@ service cloud.firestore {
                            request.auth.uid in existing().memberUids &&
                            isCoupleMember(coupleId);
         }
+      }
+
+      // 3g. Seberapa Kenal (Couple Compatibility Quiz)
+      match /quizRounds/{roundId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(roundId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(roundId) &&
+                         isValidQuizRound(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().player1Uid == request.auth.uid &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().status == 'PLAYING' &&
+                         isCoupleMember(coupleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(roundId) &&
+                         isValidQuizRound(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().coupleId == existing().coupleId &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().category == existing().category &&
+                         incoming().questionId == existing().questionId &&
+                         incoming().questionText == existing().questionText &&
+                         incoming().optionA == existing().optionA &&
+                         incoming().optionB == existing().optionB &&
+                         incoming().player1Uid == existing().player1Uid &&
+                         incoming().roundNumber == existing().roundNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCoupleMember(coupleId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'player1Answer', 'player2Uid', 'player2Answer', 'status', 'updatedAt'
+                         ]) &&
+                         (!incoming().diff(existing()).affectedKeys().hasAny(['player1Answer']) ||
+                           request.auth.uid == existing().player1Uid) &&
+                         (!incoming().diff(existing()).affectedKeys().hasAny(['player2Uid', 'player2Answer']) ||
+                           request.auth.uid != existing().player1Uid);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(roundId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
+      }
+
+      // 3h. Tebak Gambar Live (Real-time Draw & Guess)
+      match /drawRounds/{roundId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(roundId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(roundId) &&
+                         isValidDrawRound(incoming()) &&
+                         incoming().drawerUid == request.auth.uid &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().status == 'DRAWING' &&
+                         isCoupleMember(coupleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(roundId) &&
+                         isValidDrawRound(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().coupleId == existing().coupleId &&
+                         incoming().memberUids == existing().memberUids &&
+                         incoming().drawerUid == existing().drawerUid &&
+                         incoming().drawerName == existing().drawerName &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCoupleMember(coupleId) && (
+                           // Drawer updates strokes, swaps word, or ends timer
+                           (request.auth.uid == existing().drawerUid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'strokesJson', 'secretWord', 'hintCategory', 'roundEndsAtMillis', 'status', 'updatedAt'
+                            ])) ||
+                           // Guesser submits guesses, claims win, or ends timer
+                           (request.auth.uid != existing().drawerUid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'guesserUid', 'lastGuess', 'lastGuessBy', 'guessCount', 'winnerUid', 'status', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(roundId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
+      }
+
+      // 3i. Hewan Peliharaan Virtual Berdua (Couple Pet)
+      match /petState/{petId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(petId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(petId) &&
+                         isValidCouplePet(incoming()) &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isCoupleMember(coupleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(petId) &&
+                         isValidCouplePet(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().coupleId == existing().coupleId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCoupleMember(coupleId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'species', 'hunger', 'happiness', 'energy',
+                           'xp', 'level', 'coins', 'ownedBeds', 'equippedBedId',
+                           'totalWalks', 'totalWalkMeters', 'lastWalkPlace',
+                           'cleanliness', 'totalBaths',
+                           'lastActionText', 'lastActionBy', 'memberUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(petId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
+      }
+
+      // 3j. Album Polaroid Kenangan
+      match /polaroids/{polaroidId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(polaroidId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(polaroidId) &&
+                         isValidPolaroid(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isCoupleMember(coupleId);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(polaroidId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
+      }
+
+      // 3k. Roda Putar (Spin the Wheel)
+      match /wheelSpins/{spinId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(spinId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(spinId) &&
+                         isValidWheelSpin(incoming()) &&
+                         incoming().spunBy == request.auth.uid &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isCoupleMember(coupleId);
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(spinId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
+      }
+
+      // 3l. Pertanyaan Harian & Streak Pasangan
+      match /dailyQuestions/{dateKey} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidDateKey(dateKey) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidDateKey(dateKey) &&
+                         isValidDailyQuestion(incoming()) &&
+                         incoming().dateKey == dateKey &&
+                         incoming().coupleId == coupleId &&
+                         incoming().player1Uid == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         isCoupleMember(coupleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidDateKey(dateKey) &&
+                         isValidDailyQuestion(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().coupleId == existing().coupleId &&
+                         incoming().dateKey == existing().dateKey &&
+                         incoming().questionId == existing().questionId &&
+                         incoming().questionText == existing().questionText &&
+                         incoming().player1Uid == existing().player1Uid &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCoupleMember(coupleId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'player1Answer', 'player2Uid', 'player2Answer', 'memberUids', 'updatedAt'
+                         ]) &&
+                         (!incoming().diff(existing()).affectedKeys().hasAny(['player1Answer']) ||
+                           request.auth.uid == existing().player1Uid) &&
+                         (!incoming().diff(existing()).affectedKeys().hasAny(['player2Uid', 'player2Answer']) ||
+                           request.auth.uid != existing().player1Uid);
+
+        allow delete: if false;
+      }
+
+      // 3m. Hitung Mundur Hari Spesial (Anniversary & Countdown)
+      match /specialDates/{eventId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(eventId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(eventId) &&
+                         isValidSpecialDate(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isCoupleMember(coupleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(eventId) &&
+                         isValidSpecialDate(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().coupleId == existing().coupleId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCoupleMember(coupleId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'eventType', 'dateKey', 'recurringYearly',
+                           'primaryAnniversary', 'note', 'memberUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(eventId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
+      }
+
+      // 3n. Bucket List & Ide Kencan Berdua
+      match /bucketItems/{itemId} {
+        allow get: if isSignedIn() && isValidId(coupleId) && isValidId(itemId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(itemId) &&
+                         isValidBucketItem(incoming()) &&
+                         incoming().createdBy == request.auth.uid &&
+                         incoming().coupleId == coupleId &&
+                         request.auth.uid in incoming().memberUids &&
+                         isCoupleMember(coupleId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(itemId) &&
+                         isValidBucketItem(incoming()) &&
+                         request.auth.uid in existing().memberUids &&
+                         incoming().coupleId == existing().coupleId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isCoupleMember(coupleId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'note', 'completed',
+                           'completedBy', 'completedDateLabel', 'memberUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(coupleId) &&
+                         isValidId(itemId) &&
+                         request.auth.uid in existing().memberUids &&
+                         isCoupleMember(coupleId);
       }
     }
   }

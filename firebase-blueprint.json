@@ -191,6 +191,174 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["coupleId", "callId", "senderId", "memberUids", "sdpMid", "sdpMLineIndex", "candidate", "createdAt"]
+    },
+    "CoupleQuizRound": {
+      "title": "CoupleQuizRound",
+      "description": "Real-time Seberapa Kenal (This or That) couple compatibility quiz round.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdBy": { "type": "string" },
+        "category": { "type": "string", "enum": ["SANTAI", "ROMANTIS", "KENCAN", "SERU"] },
+        "questionId": { "type": "string" },
+        "questionText": { "type": "string" },
+        "optionA": { "type": "string" },
+        "optionB": { "type": "string" },
+        "player1Uid": { "type": "string" },
+        "player1Answer": { "type": "string", "enum": ["A", "B"] },
+        "player2Uid": { "type": "string" },
+        "player2Answer": { "type": "string", "enum": ["A", "B"] },
+        "roundNumber": { "type": "number" },
+        "status": { "type": "string", "enum": ["PLAYING", "REVEALED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "memberUids", "createdBy", "category", "questionId", "questionText", "optionA", "optionB", "player1Uid", "roundNumber", "status", "createdAt", "updatedAt"]
+    },
+    "DrawGuessRound": {
+      "title": "DrawGuessRound",
+      "description": "Real-time Tebak Gambar Live drawing and guessing round.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "drawerUid": { "type": "string" },
+        "drawerName": { "type": "string" },
+        "guesserUid": { "type": "string" },
+        "secretWord": { "type": "string" },
+        "hintCategory": { "type": "string" },
+        "strokesJson": { "type": "string" },
+        "lastGuess": { "type": "string" },
+        "lastGuessBy": { "type": "string" },
+        "guessCount": { "type": "number" },
+        "winnerUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["DRAWING", "GUESSED", "TIMEOUT"] },
+        "roundEndsAtMillis": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "memberUids", "drawerUid", "drawerName", "secretWord", "hintCategory", "strokesJson", "guessCount", "status", "roundEndsAtMillis", "createdAt", "updatedAt"]
+    },
+    "CouplePetState": {
+      "title": "CouplePetState",
+      "description": "Shared virtual pet cared for together by the couple.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "name": { "type": "string" },
+        "species": { "type": "string", "enum": ["CAT", "DOG", "BUNNY"] },
+        "hunger": { "type": "number" },
+        "happiness": { "type": "number" },
+        "energy": { "type": "number" },
+        "xp": { "type": "number" },
+        "level": { "type": "number" },
+        "coins": { "type": "number" },
+        "ownedBeds": { "type": "array" },
+        "equippedBedId": { "type": "string", "enum": ["NONE", "KNIT_RUG", "DONUT_PLUSH", "CLOUD_PILLOW", "WOODEN_CRIB", "ROYAL_CANOPY"] },
+        "totalWalks": { "type": "number" },
+        "totalWalkMeters": { "type": "number" },
+        "lastWalkPlace": { "type": "string" },
+        "cleanliness": { "type": "number" },
+        "totalBaths": { "type": "number" },
+        "lastActionText": { "type": "string" },
+        "lastActionBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "memberUids", "name", "species", "hunger", "happiness", "energy", "xp", "level", "createdAt", "updatedAt"]
+    },
+    "PolaroidMemory": {
+      "title": "PolaroidMemory",
+      "description": "Couple Polaroid photo memory with title, date, and story.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "story": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "moodTag": { "type": "string" },
+        "rotationDeg": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "memberUids", "title", "story", "dateLabel", "rotationDeg", "createdAt"]
+    },
+    "WheelSpinRecord": {
+      "title": "WheelSpinRecord",
+      "description": "Shared Spin the Wheel decision result for dining, dates, or movies.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "spunBy": { "type": "string" },
+        "spunByName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "category": { "type": "string", "enum": ["MAKAN", "KENCAN", "FILM", "CUSTOM"] },
+        "options": { "type": "array" },
+        "winnerOption": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "spunBy", "spunByName", "memberUids", "category", "options", "winnerOption", "createdAt"]
+    },
+    "DailyQuestionEntry": {
+      "title": "DailyQuestionEntry",
+      "description": "Daily reflection question answered secretly by both partners to build a streak.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "dateKey": { "type": "string" },
+        "questionId": { "type": "string" },
+        "questionText": { "type": "string" },
+        "player1Uid": { "type": "string" },
+        "player1Answer": { "type": "string" },
+        "player2Uid": { "type": "string" },
+        "player2Answer": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "memberUids", "dateKey", "questionId", "questionText", "player1Uid", "createdAt", "updatedAt"]
+    },
+    "SpecialDateEvent": {
+      "title": "SpecialDateEvent",
+      "description": "Anniversary counter and countdown events for birthdays, meetups, and trips.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["ANNIVERSARY", "BIRTHDAY", "MEETUP", "TRIP", "OTHER"] },
+        "dateKey": { "type": "string" },
+        "recurringYearly": { "type": "boolean" },
+        "primaryAnniversary": { "type": "boolean" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "memberUids", "title", "eventType", "dateKey", "recurringYearly", "primaryAnniversary", "createdAt", "updatedAt"]
+    },
+    "BucketListItem": {
+      "title": "BucketListItem",
+      "description": "Shared couple bucket list and date ideas wishlist.",
+      "type": "object",
+      "properties": {
+        "coupleId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["KULINER", "KENCAN", "LIBURAN", "FILM", "LAINNYA"] },
+        "note": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "completedBy": { "type": "string" },
+        "completedDateLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coupleId", "createdBy", "memberUids", "title", "category", "completed", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -233,6 +401,38 @@
     "/couples/{coupleId}/calls/{callId}/candidates/{candidateId}": {
       "schema": { "$ref": "#/entities/CallIceCandidate" },
       "description": "WebRTC ICE candidates for peer-to-peer connection negotiation."
+    },
+    "/couples/{coupleId}/quizRounds/{roundId}": {
+      "schema": { "$ref": "#/entities/CoupleQuizRound" },
+      "description": "Real-time Seberapa Kenal (This or That) compatibility quiz rounds."
+    },
+    "/couples/{coupleId}/drawRounds/{roundId}": {
+      "schema": { "$ref": "#/entities/DrawGuessRound" },
+      "description": "Real-time Tebak Gambar Live canvas drawing and guessing rounds."
+    },
+    "/couples/{coupleId}/petState/{petId}": {
+      "schema": { "$ref": "#/entities/CouplePetState" },
+      "description": "Shared virtual pet state cared for by both partners."
+    },
+    "/couples/{coupleId}/polaroids/{polaroidId}": {
+      "schema": { "$ref": "#/entities/PolaroidMemory" },
+      "description": "Couple Polaroid photo memories."
+    },
+    "/couples/{coupleId}/wheelSpins/{spinId}": {
+      "schema": { "$ref": "#/entities/WheelSpinRecord" },
+      "description": "Shared Spin the Wheel decision records."
+    },
+    "/couples/{coupleId}/dailyQuestions/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyQuestionEntry" },
+      "description": "Daily couple reflection questions and streak tracking."
+    },
+    "/couples/{coupleId}/specialDates/{eventId}": {
+      "schema": { "$ref": "#/entities/SpecialDateEvent" },
+      "description": "Anniversary and special date countdown events."
+    },
+    "/couples/{coupleId}/bucketItems/{itemId}": {
+      "schema": { "$ref": "#/entities/BucketListItem" },
+      "description": "Shared couple bucket list and date wishlist items."
     }
   }
 }

@@ -267,8 +267,9 @@ test("Couple pairing: Alice creates room+invite+presence batch; Bob joins via in
     })
   );
 
-  // Eve cannot read couple, cannot join already-full couple, cannot read presence
+  // Eve cannot read couple, cannot probe non-existent couple, cannot join already-full couple, cannot read presence
   await assertFails(eveDb.collection("couples").doc(COUPLE_ID).get());
+  await assertFails(eveDb.collection("couples").doc("missing_couple_id").get());
   await assertFails(
     eveDb.collection("couples").doc(COUPLE_ID).update({
       memberUids: [ALICE_UID, BOB_UID, EVE_UID],
@@ -284,6 +285,28 @@ test("Couple pairing: Alice creates room+invite+presence batch; Bob joins via in
       .doc(ALICE_UID)
       .get()
   );
+
+  // Owner with a stale/missing coupleId in their own profile gets an empty doc instead of PERMISSION_DENIED
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Nadia",
+      coupleId: "stale_missing_couple",
+      privacyMode: "PRECISE",
+      privacyRadiusMeters: 1500,
+      privacyUntilMillis: 0,
+      powerMode: "BALANCED",
+      autoPowerSaverEnabled: true,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+  );
+  const missingSnap = await assertSucceeds(
+    aliceDb.collection("couples").doc("stale_missing_couple").get()
+  );
+  if (missingSnap.exists) {
+    throw new Error("Expected missing couple doc to not exist");
+  }
 
   // Bob cannot overwrite Alice's presence
   await assertFails(
@@ -767,4 +790,383 @@ test("WebRTC calls & ICE candidates: couple members negotiate call; intruders bl
       })
   );
 });
+
+// --- 7. COUPLE MINI-GAMES: SEBERAPA KENAL & TEBAK GAMBAR LIVE ---
+
+test("Couple mini-games: quizRounds & drawRounds enforce member access and player role isolation", async () => {
+  await seedPairedCouple();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+  const now = pastTime(2000);
+
+  // 1. Seberapa Kenal: Alice starts a round
+  const quizRefAlice = aliceDb
+    .collection("couples")
+    .doc(COUPLE_ID)
+    .collection("quizRounds")
+    .doc("quiz_001");
+  await assertSucceeds(
+    quizRefAlice.set({
+      coupleId: COUPLE_ID,
+      memberUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID,
+      category: "KENCAN",
+      questionId: "kencan_01",
+      questionText: "Malam minggu paling ideal menurutmu?",
+      optionA: "Nonton film sambil pelukan di rumah",
+      optionB: "Kulineran malam cari jajanan kaki lima",
+      player1Uid: ALICE_UID,
+      player1Answer: "A",
+      player2Uid: BOB_UID,
+      roundNumber: 1,
+      status: "PLAYING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob queries quizRounds with memberUids filter
+  await assertSucceeds(
+    bobDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("quizRounds")
+      .where("memberUids", "array-contains", BOB_UID)
+      .get()
+  );
+
+  // Bob CANNOT spoof Alice's answer
+  await assertFails(
+    bobDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("quizRounds")
+      .doc("quiz_001")
+      .update({
+        player1Answer: "B",
+        updatedAt: pastTime(1000),
+      })
+  );
+
+  // Bob submits his own answer and reveals the round
+  await assertSucceeds(
+    bobDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("quizRounds")
+      .doc("quiz_001")
+      .update({
+        player2Uid: BOB_UID,
+        player2Answer: "A",
+        status: "REVEALED",
+        updatedAt: pastTime(1000),
+      })
+  );
+
+  // 2. Tebak Gambar Live: Alice creates a drawing round
+  const drawRefAlice = aliceDb
+    .collection("couples")
+    .doc(COUPLE_ID)
+    .collection("drawRounds")
+    .doc("draw_001");
+  await assertSucceeds(
+    drawRefAlice.set({
+      coupleId: COUPLE_ID,
+      memberUids: [ALICE_UID, BOB_UID],
+      drawerUid: ALICE_UID,
+      drawerName: "Nadia",
+      guesserUid: BOB_UID,
+      secretWord: "Kopi Susu",
+      hintCategory: "Makanan & Minuman",
+      strokesJson: "",
+      guessCount: 0,
+      status: "DRAWING",
+      roundEndsAtMillis: Date.now() + 60000,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice updates strokes live
+  await assertSucceeds(
+    drawRefAlice.update({
+      strokesJson: "#C85A3F|6|0.200,0.300;0.400,0.500",
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Bob CANNOT overwrite drawer's strokes
+  await assertFails(
+    bobDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("drawRounds")
+      .doc("draw_001")
+      .update({
+        strokesJson: "",
+        updatedAt: pastTime(900),
+      })
+  );
+
+  // Bob submits winning guess
+  await assertSucceeds(
+    bobDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("drawRounds")
+      .doc("draw_001")
+      .update({
+        guesserUid: BOB_UID,
+        lastGuess: "kopi susu",
+        lastGuessBy: BOB_UID,
+        guessCount: 1,
+        winnerUid: BOB_UID,
+        status: "GUESSED",
+        updatedAt: pastTime(800),
+      })
+  );
+
+  // Intruder Eve is denied both game subcollections
+  await assertFails(
+    eveDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("quizRounds")
+      .doc("quiz_001")
+      .get()
+  );
+  await assertFails(
+    eveDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("drawRounds")
+      .doc("draw_001")
+      .get()
+  );
+  await assertFails(
+    eveDb
+      .collection("couples")
+      .doc(COUPLE_ID)
+      .collection("quizRounds")
+      .get()
+  );
+});
+
+// --- 8. COUPLE HUB: PET, POLAROID, WHEEL, DAILY QUESTION, SPECIAL DATES, BUCKET LIST ---
+
+test("Couple Hub subcollections: members collaborate securely; role isolation & intruder blocks hold", async () => {
+  await seedPairedCouple();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+  const now = pastTime(2000);
+
+  // 1. Couple Pet create, care update & dog bed shop purchase/equip
+  await assertSucceeds(
+    aliceDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").set({
+      coupleId: COUPLE_ID,
+      memberUids: [ALICE_UID, BOB_UID],
+      name: "Boba",
+      species: "DOG",
+      hunger: 75,
+      happiness: 80,
+      energy: 85,
+      xp: 20,
+      level: 1,
+      coins: 120,
+      ownedBeds: ["NONE"],
+      equippedBedId: "NONE",
+      lastActionText: "Nadia mengadopsi Boba",
+      lastActionBy: ALICE_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      hunger: 95,
+      happiness: 90,
+      xp: 45,
+      coins: 52,
+      ownedBeds: ["NONE", "DONUT_PLUSH"],
+      equippedBedId: "DONUT_PLUSH",
+      lastActionText: "Raka membelikan Kasur Donat Empuk untuk Boba",
+      lastActionBy: BOB_UID,
+      updatedAt: pastTime(1000),
+    })
+  );
+  // Completing a pet walk updates totalWalks, totalWalkMeters, lastWalkPlace & rewards
+  await assertSucceeds(
+    aliceDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      energy: 65,
+      happiness: 100,
+      cleanliness: 70,
+      xp: 85,
+      coins: 97,
+      totalWalks: 1,
+      totalWalkMeters: 200,
+      lastWalkPlace: "Pantai Senja",
+      lastActionText: "Nadia mengajak Boba jalan-jalan ke Pantai Senja (200m)",
+      lastActionBy: ALICE_UID,
+      updatedAt: pastTime(950),
+    })
+  );
+  // Giving Boba a bath restores cleanliness to 100 and increments totalBaths
+  await assertSucceeds(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      cleanliness: 100,
+      happiness: 100,
+      xp: 113,
+      level: 2,
+      coins: 120,
+      totalBaths: 1,
+      lastActionText: "Raka memandikan Boba pakai Shampo Lavender (+23 Koin)",
+      lastActionBy: BOB_UID,
+      updatedAt: pastTime(920),
+    })
+  );
+  // Invalid bed ID, negative coins, negative walk meters, or out-of-bounds cleanliness/baths MUST fail
+  await assertFails(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      equippedBedId: "INVALID_BED",
+      updatedAt: pastTime(900),
+    })
+  );
+  await assertFails(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      coins: -10,
+      updatedAt: pastTime(900),
+    })
+  );
+  await assertFails(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      totalWalkMeters: -50,
+      updatedAt: pastTime(900),
+    })
+  );
+  await assertFails(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      cleanliness: 120,
+      updatedAt: pastTime(900),
+    })
+  );
+  await assertFails(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").update({
+      totalBaths: -1,
+      updatedAt: pastTime(900),
+    })
+  );
+
+  // 2. Polaroid Memory create & member query
+  await assertSucceeds(
+    aliceDb.collection("couples").doc(COUPLE_ID).collection("polaroids").doc("pol_001").set({
+      coupleId: COUPLE_ID,
+      createdBy: ALICE_UID,
+      memberUids: [ALICE_UID, BOB_UID],
+      title: "Senja di Ancol",
+      story: "Angin laut sejuk banget sambil makan jagung bakar.",
+      dateLabel: "2 Des 2026",
+      moodTag: "Romantis",
+      rotationDeg: -2.5,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("polaroids").where("memberUids", "array-contains", BOB_UID).get()
+  );
+
+  // 3. Spin the Wheel record
+  await assertSucceeds(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("wheelSpins").doc("spin_001").set({
+      coupleId: COUPLE_ID,
+      spunBy: BOB_UID,
+      spunByName: "Raka",
+      memberUids: [ALICE_UID, BOB_UID],
+      category: "MAKAN",
+      options: ["Ramen", "Sate", "Sushi", "Bakso"],
+      winnerOption: "Ramen",
+      createdAt: now,
+    })
+  );
+
+  // 4. Daily Question secret answer + partner answer + anti-spoof
+  await assertSucceeds(
+    aliceDb.collection("couples").doc(COUPLE_ID).collection("dailyQuestions").doc("2026-12-02").set({
+      coupleId: COUPLE_ID,
+      memberUids: [ALICE_UID, BOB_UID],
+      dateKey: "2026-12-02",
+      questionId: "dq_01",
+      questionText: "Hal kecil apa dari pasanganmu yang paling kamu syukuri hari ini?",
+      player1Uid: ALICE_UID,
+      player1Answer: "Selalu ingat tanya sudah makan belum.",
+      player2Uid: BOB_UID,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("dailyQuestions").doc("2026-12-02").update({
+      player1Answer: "Spoofed!",
+      updatedAt: pastTime(900),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("dailyQuestions").doc("2026-12-02").update({
+      player2Uid: BOB_UID,
+      player2Answer: "Senyumanmu waktu video call tadi malam.",
+      updatedAt: pastTime(800),
+    })
+  );
+
+  // 5. Special Dates (Anniversary Counter)
+  await assertSucceeds(
+    aliceDb.collection("couples").doc(COUPLE_ID).collection("specialDates").doc("evt_anniv").set({
+      coupleId: COUPLE_ID,
+      createdBy: ALICE_UID,
+      memberUids: [ALICE_UID, BOB_UID],
+      title: "Hari Jadian Kita",
+      eventType: "ANNIVERSARY",
+      dateKey: "2025-06-14",
+      recurringYearly: true,
+      primaryAnniversary: true,
+      note: "Awal cerita kita berdua",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 6. Bucket List create & partner toggle completed
+  await assertSucceeds(
+    aliceDb.collection("couples").doc(COUPLE_ID).collection("bucketItems").doc("bkt_001").set({
+      coupleId: COUPLE_ID,
+      createdBy: ALICE_UID,
+      memberUids: [ALICE_UID, BOB_UID],
+      title: "Piknik sore di Kebun Raya Bogor",
+      category: "KENCAN",
+      note: "Bawa kopi dan sandwich buatan sendiri",
+      completed: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("couples").doc(COUPLE_ID).collection("bucketItems").doc("bkt_001").update({
+      completed: true,
+      completedBy: BOB_UID,
+      completedDateLabel: "2 Des 2026",
+      updatedAt: pastTime(700),
+    })
+  );
+
+  // Intruder Eve blocked across all 6 new subcollections
+  await assertFails(eveDb.collection("couples").doc(COUPLE_ID).collection("petState").doc("main").get());
+  await assertFails(eveDb.collection("couples").doc(COUPLE_ID).collection("polaroids").doc("pol_001").get());
+  await assertFails(eveDb.collection("couples").doc(COUPLE_ID).collection("wheelSpins").doc("spin_001").get());
+  await assertFails(eveDb.collection("couples").doc(COUPLE_ID).collection("dailyQuestions").doc("2026-12-02").get());
+  await assertFails(eveDb.collection("couples").doc(COUPLE_ID).collection("specialDates").doc("evt_anniv").get());
+  await assertFails(eveDb.collection("couples").doc(COUPLE_ID).collection("bucketItems").doc("bkt_001").get());
+});
+
+
 

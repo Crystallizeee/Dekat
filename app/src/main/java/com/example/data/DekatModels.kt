@@ -312,3 +312,99 @@ data class CallIceCandidate(
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
+enum class QuizCategory(val label: String) {
+    SANTAI("Santai"),
+    ROMANTIS("Romantis"),
+    KENCAN("Kencan"),
+    SERU("Seru");
+
+    companion object {
+        fun fromRaw(raw: String?): QuizCategory =
+            entries.firstOrNull { it.name == raw } ?: SANTAI
+    }
+}
+
+enum class QuizRoundStatus {
+    PLAYING,
+    REVEALED;
+
+    companion object {
+        fun fromRaw(raw: String?): QuizRoundStatus =
+            entries.firstOrNull { it.name == raw } ?: PLAYING
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CoupleQuizRound(
+    @DocumentId val id: String = "",
+    val coupleId: String = "",
+    val memberUids: List<String> = emptyList(),
+    val createdBy: String = "",
+    val category: String = QuizCategory.SANTAI.name,
+    val questionId: String = "",
+    val questionText: String = "",
+    val optionA: String = "",
+    val optionB: String = "",
+    val player1Uid: String = "",
+    val player1Answer: String? = null,
+    val player2Uid: String? = null,
+    val player2Answer: String? = null,
+    val roundNumber: Long = 1L,
+    val status: String = QuizRoundStatus.PLAYING.name,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun resolvedCategory(): QuizCategory = QuizCategory.fromRaw(category)
+    fun resolvedStatus(): QuizRoundStatus = QuizRoundStatus.fromRaw(status)
+
+    fun answerForUser(uid: String): String? = when (uid) {
+        player1Uid -> player1Answer
+        else -> player2Answer
+    }
+
+    fun partnerAnswerForUser(uid: String): String? = when (uid) {
+        player1Uid -> player2Answer
+        else -> player1Answer
+    }
+
+    fun bothAnswered(): Boolean = !player1Answer.isNullOrBlank() && !player2Answer.isNullOrBlank()
+    fun matched(): Boolean = bothAnswered() && player1Answer == player2Answer
+}
+
+enum class DrawGuessStatus(val label: String) {
+    DRAWING("Sedang Menggambar"),
+    GUESSED("Tertebak!"),
+    TIMEOUT("Waktu Habis");
+
+    companion object {
+        fun fromRaw(raw: String?): DrawGuessStatus =
+            entries.firstOrNull { it.name == raw } ?: DRAWING
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class DrawGuessRound(
+    @DocumentId val id: String = "",
+    val coupleId: String = "",
+    val memberUids: List<String> = emptyList(),
+    val drawerUid: String = "",
+    val drawerName: String = "",
+    val guesserUid: String? = null,
+    val secretWord: String = "",
+    val hintCategory: String = "",
+    val strokesJson: String = "",
+    val lastGuess: String? = null,
+    val lastGuessBy: String? = null,
+    val guessCount: Long = 0L,
+    val winnerUid: String? = null,
+    val status: String = DrawGuessStatus.DRAWING.name,
+    val roundEndsAtMillis: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun resolvedStatus(): DrawGuessStatus = DrawGuessStatus.fromRaw(status)
+}
+
+

@@ -68,7 +68,8 @@ import com.example.auth.onGoogleSignInClicked
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onEnterDevMode: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -251,6 +252,23 @@ fun AuthScreen(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            if (onEnterDevMode != null) {
+                OutlinedButton(
+                    onClick = onEnterDevMode,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("enter_dev_mode_button")
+                ) {
+                    Text(
+                        text = "Bypass Login (Mode Dev Lokal)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             Text(
                 text = "Data lokasi dan obrolan hanya dibagikan secara privat di ruang pasanganmu.",
