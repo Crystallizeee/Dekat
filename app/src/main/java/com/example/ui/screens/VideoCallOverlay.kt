@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,24 +24,31 @@ import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -158,6 +166,10 @@ fun IncomingCallBanner(
 @Composable
 fun ActiveVideoCallOverlay(
     callState: CallUiState,
+    autoEndRemainingSec: Long? = null,
+    isInSystemPipMode: Boolean = false,
+    onSetAutoEndTimer: (Int?) -> Unit = {},
+    onMinimize: () -> Unit = {},
     onToggleMic: () -> Unit,
     onToggleCamera: () -> Unit,
     onSwitchCamera: () -> Unit,
@@ -166,6 +178,7 @@ fun ActiveVideoCallOverlay(
 ) {
     val isVideoCall = callState.callType == CallType.VIDEO
     var elapsedSec by remember(callState.connectedAtMs) { mutableLongStateOf(0L) }
+    var showTimerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(callState.isConnected, callState.connectedAtMs) {
         if (callState.isConnected && callState.connectedAtMs > 0L) {
@@ -242,49 +255,99 @@ fun ActiveVideoCallOverlay(
         }
 
         // Top Gradient Scrim + Partner Header
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+        if (!isInSystemPipMode) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                        )
                     )
-                )
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = callState.partnerName,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${callState.callType.label} • $durationOrStatus",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f)
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White.copy(alpha = 0.16f)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "P2P Privat",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
+                IconButton(
+                    onClick = onMinimize,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.16f),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("call_minimize_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Perkecil panggilan"
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = callState.partnerName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${callState.callType.label} • $durationOrStatus",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "P2P Privat",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+
+        // Auto-End Call Countdown Pill (Top-Start below header)
+        if (!isInSystemPipMode && autoEndRemainingSec != null) {
+            val remMins = autoEndRemainingSec / 60L
+            val remSecs = autoEndRemainingSec % 60L
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xCC241A18),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(top = 74.dp, start = 18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = String.format("Mati otomatis %02d:%02d", remMins, remSecs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White
+                    )
+                }
             }
         }
 
         // Local Camera Floating Picture-in-Picture (PiP)
-        if (isVideoCall && callState.isCameraEnabled && callState.localVideoTrack != null && callState.eglContext != null) {
+        if (!isInSystemPipMode && isVideoCall && callState.isCameraEnabled && callState.localVideoTrack != null && callState.eglContext != null) {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)),
@@ -310,69 +373,225 @@ fun ActiveVideoCallOverlay(
         }
 
         // Bottom Controls Bar
-        Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = Color(0xCC241A18),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 22.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (!isInSystemPipMode) {
+            Surface(
+                shape = RoundedCornerShape(32.dp),
+                color = Color(0xCC241A18),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 22.dp)
             ) {
-                CallControlCircle(
-                    icon = if (callState.isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                    contentDescription = if (callState.isMicMuted) "Nyalakan mikrofon" else "Bisukan mikrofon",
-                    active = !callState.isMicMuted,
-                    onClick = onToggleMic,
-                    testTag = "call_toggle_mic_button"
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CallControlCircle(
+                        icon = if (callState.isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                        contentDescription = if (callState.isMicMuted) "Nyalakan mikrofon" else "Bisukan mikrofon",
+                        active = !callState.isMicMuted,
+                        onClick = onToggleMic,
+                        testTag = "call_toggle_mic_button"
+                    )
 
-                if (isVideoCall) {
+                    if (isVideoCall) {
+                        CallControlCircle(
+                            icon = if (callState.isCameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                            contentDescription = if (callState.isCameraEnabled) "Matikan kamera" else "Nyalakan kamera",
+                            active = callState.isCameraEnabled,
+                            onClick = onToggleCamera,
+                            testTag = "call_toggle_camera_button"
+                        )
+                        CallControlCircle(
+                            icon = Icons.Rounded.Cameraswitch,
+                            contentDescription = "Ganti kamera depan/belakang",
+                            active = true,
+                            onClick = onSwitchCamera,
+                            testTag = "call_switch_camera_button"
+                        )
+                    }
+
                     CallControlCircle(
-                        icon = if (callState.isCameraEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                        contentDescription = if (callState.isCameraEnabled) "Matikan kamera" else "Nyalakan kamera",
-                        active = callState.isCameraEnabled,
-                        onClick = onToggleCamera,
-                        testTag = "call_toggle_camera_button"
+                        icon = if (callState.isSpeakerOn) Icons.Rounded.VolumeUp else Icons.Rounded.Hearing,
+                        contentDescription = if (callState.isSpeakerOn) "Matikan speaker" else "Aktifkan speaker",
+                        active = callState.isSpeakerOn,
+                        onClick = onToggleSpeaker,
+                        testTag = "call_toggle_speaker_button"
                     )
+
                     CallControlCircle(
-                        icon = Icons.Rounded.Cameraswitch,
-                        contentDescription = "Ganti kamera depan/belakang",
-                        active = true,
-                        onClick = onSwitchCamera,
-                        testTag = "call_switch_camera_button"
+                        icon = Icons.Rounded.Timer,
+                        contentDescription = "Timer mati otomatis",
+                        active = autoEndRemainingSec != null,
+                        onClick = { showTimerDialog = true },
+                        testTag = "call_auto_end_timer_button"
                     )
+
+                    IconButton(
+                        onClick = onEndCall,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .size(56.dp)
+                            .testTag("call_end_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CallEnd,
+                            contentDescription = "Akhiri panggilan",
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                 }
+            }
+        }
 
-                CallControlCircle(
-                    icon = if (callState.isSpeakerOn) Icons.Rounded.VolumeUp else Icons.Rounded.Hearing,
-                    contentDescription = if (callState.isSpeakerOn) "Matikan speaker" else "Aktifkan speaker",
-                    active = callState.isSpeakerOn,
-                    onClick = onToggleSpeaker,
-                    testTag = "call_toggle_speaker_button"
+        if (showTimerDialog) {
+            AlertDialog(
+                onDismissRequest = { showTimerDialog = false },
+                title = { Text("Timer Matiin Panggilan") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Pilih durasi sebelum panggilan otomatis diakhiri:",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        listOf(15, 30, 45, 60).forEach { mins ->
+                            OutlinedButton(
+                                onClick = {
+                                    onSetAutoEndTimer(mins)
+                                    showTimerDialog = false
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("$mins menit")
+                            }
+                        }
+                        if (autoEndRemainingSec != null) {
+                            TextButton(
+                                onClick = {
+                                    onSetAutoEndTimer(null)
+                                    showTimerDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Matikan Timer", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showTimerDialog = false }) {
+                        Text("Tutup")
+                    }
+                }
+            )
+        }
+    }
+}
+
+/**
+ * Compact floating in-app window when the user minimizes an active call to browse tabs.
+ */
+@Composable
+fun MinimizedCallPipOverlay(
+    callState: CallUiState,
+    onExpand: () -> Unit,
+    onEndCall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isVideoCall = callState.callType == CallType.VIDEO
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF241A18)),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 68.dp, end = 14.dp)
+            .width(126.dp)
+            .height(if (isVideoCall) 176.dp else 96.dp)
+            .clickable(onClick = onExpand)
+            .testTag("minimized_call_pip")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isVideoCall && callState.remoteVideoTrack != null && callState.eglContext != null) {
+                WebRtcVideoRenderer(
+                    videoTrack = callState.remoteVideoTrack,
+                    eglContext = callState.eglContext,
+                    mirror = false,
+                    isOverlay = true,
+                    modifier = Modifier.fillMaxSize()
                 )
-
-                IconButton(
-                    onClick = onEndCall,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = Color.White
-                    ),
+            } else {
+                Column(
                     modifier = Modifier
-                        .size(56.dp)
-                        .testTag("call_end_button")
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CallEnd,
-                        contentDescription = "Akhiri panggilan",
-                        modifier = Modifier.size(26.dp)
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = callState.partnerName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (callState.isConnected) "Terhubung" else "Menghubungkan…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.75f),
+                        maxLines = 1
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onExpand,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.45f),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = "Perbesar panggilan",
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onEndCall,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .size(30.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CallEnd,
+                    contentDescription = "Akhiri panggilan",
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }

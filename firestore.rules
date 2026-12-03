@@ -343,6 +343,10 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /fcmTokens/{tokenId} {
+        allow read, write: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      }
     }
 
     // 2. Invite Codes (Exact-Code Lookup Only, Anti-Scraping)
@@ -385,6 +389,20 @@ service cloud.firestore {
                        !('partnerUid' in incoming()) &&
                        incoming().memberUids.size() == 1 &&
                        request.auth.uid in incoming().memberUids;
+
+      // Action: Member leaves the room (removes only themselves; partner slot freed if partner leaves)
+      allow update: if isSignedIn() &&
+                       isValidId(coupleId) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().memberUids is list &&
+                       !(request.auth.uid in incoming().memberUids) &&
+                       incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                       incoming().creatorUid == existing().creatorUid &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       (!('partnerUid' in incoming()) || incoming().partnerUid != request.auth.uid) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'partnerUid', 'updatedAt']);
 
       allow update: if isSignedIn() &&
                        isValidId(coupleId) &&

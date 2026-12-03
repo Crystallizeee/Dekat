@@ -222,6 +222,10 @@ class DekatViewModel(
     )
     val callState: StateFlow<CallUiState> = callController.callState
 
+    private val _callAutoEndRemainingSec = MutableStateFlow<Long?>(null)
+    val callAutoEndRemainingSec: StateFlow<Long?> = _callAutoEndRemainingSec
+    private var callAutoEndJob: Job? = null
+
     private val dateKeys: List<String> = buildRecentDateKeys(7)
 
     private val profileState: StateFlow<UiState<UserProfile?>> =
@@ -421,6 +425,22 @@ class DekatViewModel(
         observeSafetyEvaluationAndWidget()
         observePartnerJoinBackfill()
         observeCoupleIncomingCalls()
+        observeCallAutoEndCleanup()
+    }
+
+    private fun observeCallAutoEndCleanup() {
+        viewModelScope.launch {
+            callState
+                .map { it.isInCall }
+                .distinctUntilChanged()
+                .collect { inCall ->
+                    if (!inCall) {
+                        callAutoEndJob?.cancel()
+                        callAutoEndJob = null
+                        _callAutoEndRemainingSec.value = null
+                    }
+                }
+        }
     }
 
     private fun observeCoupleIncomingCalls() {
@@ -812,6 +832,22 @@ class DekatViewModel(
         }
     }
 
+    fun leaveCoupleRoom() {
+        val coupleId = (profileState.value as? UiState.Success)?.data?.coupleId.orEmpty()
+        viewModelScope.launch {
+            _actionInProgress.value = true
+            repository.leaveCoupleRoom(coupleId)
+                .onSuccess {
+                    _selectedTab.value = MainTab.MAP
+                    _userMessage.value = "Berhasil keluar dari ruang pasangan."
+                }
+                .onFailure { err ->
+                    _errorMessage.value = err.localizedMessage ?: "Gagal keluar dari ruang pasangan."
+                }
+            _actionInProgress.value = false
+        }
+    }
+
     fun updatePrivacySettings(
         privacyMode: PrivacyMode,
         privacyRadiusMeters: Long,
@@ -1195,7 +1231,36 @@ class DekatViewModel(
         callController.declineIncomingCall(incoming)
     }
 
+    fun setCallAutoEndTimer(minutes: Int?) {
+        callAutoEndJob?.cancel()
+        callAutoEndJob = null
+        if (minutes == null || minutes <= 0) {
+            _callAutoEndRemainingSec.value = null
+            return
+        }
+        val totalSeconds = minutes * 60L
+        _callAutoEndRemainingSec.value = totalSeconds
+        callAutoEndJob = viewModelScope.launch {
+            var remaining = totalSeconds
+            while (remaining > 0L) {
+                kotlinx.coroutines.delay(1000L)
+                if (!callState.value.isInCall) {
+                    _callAutoEndRemainingSec.value = null
+                    return@launch
+                }
+                remaining -= 1L
+                _callAutoEndRemainingSec.value = remaining
+            }
+            _callAutoEndRemainingSec.value = null
+            callController.endCurrentCall()
+            _userMessage.value = "Panggilan diakhiri otomatis sesuai timer."
+        }
+    }
+
     fun endCurrentCall() {
+        callAutoEndJob?.cancel()
+        callAutoEndJob = null
+        _callAutoEndRemainingSec.value = null
         callController.endCurrentCall()
     }
 
@@ -1216,6 +1281,9 @@ class DekatViewModel(
     }
 
     fun stopTrackingBeforeSignOut() {
+        callAutoEndJob?.cancel()
+        callAutoEndJob = null
+        _callAutoEndRemainingSec.value = null
         locationCollectionJob?.cancel()
         locationCollectionJob = null
         callController.shutdown()

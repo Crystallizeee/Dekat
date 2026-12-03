@@ -629,17 +629,27 @@ fun MapTabScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val myCoords = state.myPresence?.takeIf { it.hasCoordinates() }
                         PartnerMiniCard(
                             title = "Kamu",
                             presence = state.myPresence,
                             accentColor = MaterialTheme.colorScheme.primary,
+                            onClick = myCoords?.let { p ->
+                                { onFocusLocation(p.lat!!, p.lng!!, "") }
+                            },
                             modifier = Modifier.weight(1f)
                         )
+                        val partnerCoords = state.partnerPresence?.takeIf {
+                            it.hasCoordinates() && it.resolvedPrivacyMode() != PrivacyMode.HIDDEN
+                        }
                         PartnerMiniCard(
                             title = state.partnerPresence?.displayName?.ifBlank { "Pasangan" } ?: "Pasangan",
                             presence = state.partnerPresence,
                             accentColor = MaterialTheme.colorScheme.secondary,
                             emptyHint = "Belum bergabung",
+                            onClick = partnerCoords?.let { p ->
+                                { onFocusLocation(p.lat!!, p.lng!!, "") }
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -821,6 +831,7 @@ private fun PartnerMiniCard(
     presence: MemberPresence?,
     accentColor: Color,
     emptyHint: String = "Menunggu GPS",
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -831,6 +842,8 @@ private fun PartnerMiniCard(
             color = if (presence?.sosActive == true) MaterialTheme.colorScheme.error else accentColor.copy(alpha = 0.2f)
         ),
         modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -867,10 +880,13 @@ private fun PartnerMiniCard(
             )
             presence?.updatedAt?.let { ts ->
                 val formatted = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts.seconds * 1000))
+                val suffix = if (onClick != null) " • Ketuk untuk fokus" else ""
                 Text(
-                    text = "Update $formatted",
+                    text = "Update $formatted$suffix",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = MaterialTheme.colorScheme.outline,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

@@ -42,6 +42,9 @@ import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -90,8 +93,10 @@ fun PrivacyAndSafetyTabScreen(
     onFocusZone: (SafeZone) -> Unit,
     onDeleteZone: (String) -> Unit,
     onCodeCopied: () -> Unit,
+    onLeaveCoupleRoom: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    var showLeaveRoomDialog by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val currentPrivacy = state.profile?.resolvedPrivacyMode() ?: PrivacyMode.PRECISE
     val currentPower = state.profile?.resolvedPowerMode() ?: PowerMode.BALANCED
@@ -659,6 +664,23 @@ fun PrivacyAndSafetyTabScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                     OutlinedButton(
+                        onClick = { showLeaveRoomDialog = true },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_leave_room_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Keluar dari Ruang Pasangan")
+                    }
+
+                    OutlinedButton(
                         onClick = onSignOut,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
@@ -675,6 +697,34 @@ fun PrivacyAndSafetyTabScreen(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+
+    if (showLeaveRoomDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveRoomDialog = false },
+            title = { Text("Keluar dari Ruang Pasangan?") },
+            text = {
+                Text("Kamu akan terputus dari ruang pasangan saat ini dan kembali ke layar pembuatan/gabung kode.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLeaveRoomDialog = false
+                        onLeaveCoupleRoom()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Keluar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeaveRoomDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 }
 

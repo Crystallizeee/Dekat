@@ -23,7 +23,9 @@ import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
+import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
@@ -107,7 +109,7 @@ class WebRtcCallEngine(private val appContext: Context) {
                 videoSource = vSource
                 capturer.initialize(helper, appContext, vSource.capturerObserver)
                 try {
-                    capturer.startCapture(640, 480, 24)
+                    capturer.startCapture(VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_FPS)
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to start camera capture", e)
                 }
@@ -183,8 +185,29 @@ class WebRtcCallEngine(private val appContext: Context) {
         peerConnection = pc
         val streamIds = listOf("DEKAT_STREAM")
         localAudioTrack?.let { pc.addTrack(it, streamIds) }
-        localVideoTrackInternal?.let { pc.addTrack(it, streamIds) }
+        localVideoTrackInternal?.let { track ->
+            pc.addTrack(track, streamIds)?.let(::applyVideoSenderQuality)
+        }
         return true
+    }
+
+    /**
+     * Caps the outgoing video bitrate/framerate and lets WebRTC trade resolution and
+     * framerate evenly when bandwidth drops, instead of freezing the picture.
+     */
+    private fun applyVideoSenderQuality(sender: RtpSender) {
+        try {
+            val params = sender.parameters
+            params.degradationPreference = RtpParameters.DegradationPreference.BALANCED
+            params.encodings.forEach { enc ->
+                enc.maxBitrateBps = VIDEO_MAX_BITRATE_BPS
+                enc.minBitrateBps = VIDEO_MIN_BITRATE_BPS
+                enc.maxFramerate = VIDEO_FPS
+            }
+            sender.parameters = params
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to apply video sender quality", e)
+        }
     }
 
     suspend fun createOffer(receiveVideo: Boolean): String? {
@@ -420,6 +443,11 @@ class WebRtcCallEngine(private val appContext: Context) {
 
     companion object {
         private const val TAG = "WebRtcCallEngine"
+        private const val VIDEO_WIDTH = 1280
+        private const val VIDEO_HEIGHT = 720
+        private const val VIDEO_FPS = 30
+        private const val VIDEO_MAX_BITRATE_BPS = 2_500_000
+        private const val VIDEO_MIN_BITRATE_BPS = 150_000
         private val initialized = AtomicBoolean(false)
 
         private fun ensureFactoryInitialized(context: Context) {

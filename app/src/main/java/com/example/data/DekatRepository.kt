@@ -367,6 +367,58 @@ class DekatRepository(
         }
     }
 
+    suspend fun leaveCoupleRoom(coupleId: String): Result<Unit> {
+        val path = "users"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            val batch = db.batch()
+            if (coupleId.isNotBlank()) {
+                val coupleRef = db.collection("couples").document(coupleId)
+                val memberRef = coupleRef.collection("members").document(uid)
+                val coupleSnap = coupleRef.get().await()
+                batch.delete(memberRef)
+                if (coupleSnap.exists()) {
+                    val updates = mutableMapOf<String, Any>(
+                        "memberUids" to FieldValue.arrayRemove(uid),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    // The partner slot is freed when the partner (not the creator) leaves.
+                    if (coupleSnap.getString("partnerUid") == uid) {
+                        updates["partnerUid"] = FieldValue.delete()
+                    }
+                    batch.update(coupleRef, updates)
+                }
+            }
+            batch.update(
+                userRef,
+                mapOf(
+                    "coupleId" to "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Fallback: still clear user's coupleId so the user isn't stuck in a broken room
+            try {
+                val uid = requireUserId()
+                db.collection("users").document(uid).update(
+                    mapOf(
+                        "coupleId" to "",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                Result.success(Unit)
+            } catch (_: Exception) {
+                handleFirestoreError(e, OperationType.WRITE, path)
+                Result.failure(e)
+            }
+        }
+    }
+
     // --- COUPLE ROOM & PRESENCE STREAMS ---
 
     fun observeCoupleRoom(coupleId: String, currentUserId: String): Flow<CoupleRoom?> = flow {

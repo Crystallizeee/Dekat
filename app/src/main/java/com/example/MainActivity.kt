@@ -1,9 +1,12 @@
 package com.example
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,45 +79,91 @@ import com.example.ui.screens.CouplePairingScreen
 import com.example.ui.screens.HistoryTabScreen
 import com.example.ui.screens.IncomingCallBanner
 import com.example.ui.screens.MapTabScreen
+import com.example.ui.screens.MinimizedCallPipOverlay
 import com.example.ui.screens.PrivacyAndSafetyTabScreen
 import com.example.ui.theme.DekatTheme
 import com.example.viewmodel.DekatViewModel
 import com.example.viewmodel.MainTab
+import com.example.notifications.DekatMessagingService
+import com.example.notifications.DekatSyncService
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var isCallActiveForPip: Boolean = false
+    private var isInPipMode by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             DekatTheme {
-                DekatAppRoot()
+                DekatAppRoot(
+                    isInSystemPipMode = isInPipMode,
+                    onCallActiveChanged = { active -> isCallActiveForPip = active }
+                )
             }
         }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (isCallActiveForPip && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(9, 16))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipMode = isInPictureInPictureMode
     }
 }
 
 @Composable
-private fun DekatAppRoot() {
+private fun DekatAppRoot(
+    isInSystemPipMode: Boolean = false,
+    onCallActiveChanged: (Boolean) -> Unit = {}
+) {
+    val context = LocalContext.current
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        AuthScreen(onAuthSuccess = {})
+        return
+    }
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
 
     if (user == null) {
+        onCallActiveChanged(false)
         AuthScreen(onAuthSuccess = {})
     } else {
         key(user.uid) {
-            DekatAuthenticatedShell(user = user)
+            DekatAuthenticatedShell(
+                user = user,
+                isInSystemPipMode = isInSystemPipMode,
+                onCallActiveChanged = onCallActiveChanged
+            )
         }
     }
 }
 
 @Composable
-private fun DekatAuthenticatedShell(user: FirebaseUser) {
+private fun DekatAuthenticatedShell(
+    user: FirebaseUser,
+    isInSystemPipMode: Boolean,
+    onCallActiveChanged: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -149,6 +198,21 @@ private fun DekatAuthenticatedShell(user: FirebaseUser) {
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val callState by viewModel.callState.collectAsStateWithLifecycle()
+    val callAutoEndRemainingSec by viewModel.callAutoEndRemainingSec.collectAsStateWithLifecycle()
+    var isCallMinimized by remember(callState.isInCall) { mutableStateOf(false) }
+
+    LaunchedEffect(callState.isInCall) {
+        onCallActiveChanged(callState.isInCall)
+    }
+
+    LaunchedEffect(user.uid) {
+        DekatSyncService.start(context)
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            if (!token.isNullOrBlank()) {
+                DekatMessagingService.persistFcmToken(context, token)
+            }
+        }
+    }
     var showAddZoneDialog by remember { mutableStateOf(false) }
     var showAddMomentDialog by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -212,7 +276,10 @@ private fun DekatAuthenticatedShell(user: FirebaseUser) {
         signOutFromGoogle(
             credentialManager = credentialManager,
             scope = scope,
-            onBeforeSignOut = { viewModel.stopTrackingBeforeSignOut() }
+            onBeforeSignOut = {
+                DekatSyncService.stop(context)
+                viewModel.stopTrackingBeforeSignOut()
+            }
         )
     }
 
@@ -416,6 +483,7 @@ private fun DekatAuthenticatedShell(user: FirebaseUser) {
                                     snackbarHostState.showSnackbar("Kode undangan disalin ke clipboard.")
                                 }
                             },
+                            onLeaveCoupleRoom = viewModel::leaveCoupleRoom,
                             onSignOut = performSignOut
                         )
                     }
@@ -438,19 +506,32 @@ private fun DekatAuthenticatedShell(user: FirebaseUser) {
             )
         }
 
-        // Full-Screen Active Video/Voice Call Overlay
+        // Full-Screen or Minimized Active Video/Voice Call Overlay
         if (callState.isInCall) {
-            BackHandler(enabled = true) {
-                // Prevent accidental back press from leaving active video call without hanging up
+            if (isCallMinimized && !isInSystemPipMode) {
+                MinimizedCallPipOverlay(
+                    callState = callState,
+                    onExpand = { isCallMinimized = false },
+                    onEndCall = viewModel::endCurrentCall,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
+            } else {
+                BackHandler(enabled = !isInSystemPipMode) {
+                    isCallMinimized = true
+                }
+                ActiveVideoCallOverlay(
+                    callState = callState,
+                    autoEndRemainingSec = callAutoEndRemainingSec,
+                    isInSystemPipMode = isInSystemPipMode,
+                    onSetAutoEndTimer = viewModel::setCallAutoEndTimer,
+                    onMinimize = { isCallMinimized = true },
+                    onToggleMic = viewModel::toggleCallMic,
+                    onToggleCamera = viewModel::toggleCallCamera,
+                    onSwitchCamera = viewModel::switchCallCamera,
+                    onToggleSpeaker = viewModel::toggleCallSpeaker,
+                    onEndCall = viewModel::endCurrentCall
+                )
             }
-            ActiveVideoCallOverlay(
-                callState = callState,
-                onToggleMic = viewModel::toggleCallMic,
-                onToggleCamera = viewModel::toggleCallCamera,
-                onSwitchCamera = viewModel::switchCallCamera,
-                onToggleSpeaker = viewModel::toggleCallSpeaker,
-                onEndCall = viewModel::endCurrentCall
-            )
         }
     }
 

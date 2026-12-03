@@ -16,5 +16,13 @@
 local.properties
 .env
 debug.keystore
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+node_modules/
+.firebase/
+functions/.env
+functions/.env.*
 *-debug.log
 

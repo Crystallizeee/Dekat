@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -114,8 +115,7 @@ private object TileCacheManager {
 
         return try {
             withContext(Dispatchers.IO) {
-                val subdomain = listOf("a", "b", "c", "d")[((x + y) and 3)]
-                val url = "https://$subdomain.basemaps.cartocdn.com/rastertiles/voyager/$z/$x/$y.png"
+                val url = "https://tile.openstreetmap.org/$z/$x/$y.png"
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", "DekatCoupleApp/1.0 (Android)")
@@ -217,19 +217,22 @@ fun InteractiveCoupleMap(
     }
 
     val canvasBg = MaterialTheme.colorScheme.background
+    val latestCamera by rememberUpdatedState(cameraState)
+    val latestOnCameraChange by rememberUpdatedState(onCameraChange)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(canvasBg)
             .testTag("realtime_map_canvas")
-            .pointerInput(cameraState) {
+            .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoomChange, _ ->
-                    val newZoom = (cameraState.zoom + (ln(zoomChange.toDouble()) / ln(2.0)).toFloat())
+                    val cam = latestCamera
+                    val newZoom = (cam.zoom + (ln(zoomChange.toDouble()) / ln(2.0)).toFloat())
                         .coerceIn(4f, 18f)
                     val currentWorld = TileCacheManager.latLngToWorldPx(
-                        cameraState.centerLat,
-                        cameraState.centerLng,
+                        cam.centerLat,
+                        cam.centerLng,
                         newZoom
                     )
                     val nextLatLng = TileCacheManager.worldPxToLatLng(
@@ -237,7 +240,7 @@ fun InteractiveCoupleMap(
                         (currentWorld.y - pan.y).toDouble(),
                         newZoom
                     )
-                    onCameraChange(
+                    latestOnCameraChange(
                         MapCameraState(
                             centerLat = nextLatLng.first,
                             centerLng = nextLatLng.second,
@@ -404,11 +407,6 @@ fun InteractiveCoupleMap(
             // 6. Highlighted Pin (e.g. from Chat Location Pin or History timeline selection)
             highlightedPin?.let { pin ->
                 val pos = latLngToScreen(pin.lat, pin.lng)
-                drawCircle(
-                    color = CoralPrimary.copy(alpha = 0.22f * (1f - pulseFraction)),
-                    radius = 24f + pulseFraction * 36f,
-                    center = pos
-                )
                 drawCircle(color = Color.White, radius = 15f, center = pos)
                 drawCircle(color = AlertTerracotta, radius = 10f, center = pos)
                 drawMapPillLabel(
@@ -446,7 +444,6 @@ fun InteractiveCoupleMap(
                     color = RoseSecondary,
                     label = partnerPresence.displayName.ifBlank { "Pasangan" },
                     initials = extractInitials(partnerPresence.displayName, "P"),
-                    pulseFraction = pulseFraction,
                     textMeasurer = textMeasurer
                 )
             }
@@ -477,8 +474,48 @@ fun InteractiveCoupleMap(
                     color = CoralPrimary,
                     label = "Kamu",
                     initials = extractInitials(myPresence.displayName, "K"),
-                    pulseFraction = pulseFraction,
                     textMeasurer = textMeasurer
+                )
+            }
+        }
+
+        // Lightweight overlay Canvas for pulse rings only so the main tile Canvas stays idle
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerWorld = TileCacheManager.latLngToWorldPx(
+                cameraState.centerLat,
+                cameraState.centerLng,
+                cameraState.zoom
+            )
+            val halfW = size.width / 2f
+            val halfH = size.height / 2f
+            fun latLngToScreen(lat: Double, lng: Double): Offset {
+                val wp = TileCacheManager.latLngToWorldPx(lat, lng, cameraState.zoom)
+                return Offset(wp.x - centerWorld.x + halfW, wp.y - centerWorld.y + halfH)
+            }
+            highlightedPin?.let { pin ->
+                val pos = latLngToScreen(pin.lat, pin.lng)
+                drawCircle(
+                    color = CoralPrimary.copy(alpha = 0.22f * (1f - pulseFraction)),
+                    radius = 24f + pulseFraction * 36f,
+                    center = pos
+                )
+            }
+            if (partnerPresence?.hasCoordinates() == true &&
+                partnerPresence.resolvedPrivacyMode() != PrivacyMode.HIDDEN
+            ) {
+                val pPos = latLngToScreen(partnerPresence.lat!!, partnerPresence.lng!!)
+                drawCircle(
+                    color = RoseSecondary.copy(alpha = 0.32f * (1f - pulseFraction)),
+                    radius = 22f + pulseFraction * 38f,
+                    center = pPos
+                )
+            }
+            if (myPresence?.hasCoordinates() == true) {
+                val mPos = latLngToScreen(myPresence.lat!!, myPresence.lng!!)
+                drawCircle(
+                    color = CoralPrimary.copy(alpha = 0.32f * (1f - pulseFraction)),
+                    radius = 22f + pulseFraction * 38f,
+                    center = mPos
                 )
             }
         }
@@ -506,15 +543,8 @@ private fun DrawScope.drawCoupleBeacon(
     color: Color,
     label: String,
     initials: String,
-    pulseFraction: Float,
     textMeasurer: TextMeasurer
 ) {
-    // Expanding pulse ring
-    drawCircle(
-        color = color.copy(alpha = 0.32f * (1f - pulseFraction)),
-        radius = 22f + pulseFraction * 38f,
-        center = center
-    )
     // Soft shadow & white outer collar
     drawCircle(color = Color.Black.copy(alpha = 0.14f), radius = 25f, center = Offset(center.x, center.y + 3f))
     drawCircle(color = Color.White, radius = 23f, center = center)
